@@ -1,0 +1,26 @@
+.tools/
+.local-run/
+.pnpm-store/
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+
+# Private project notes
+/KE_HOACH_THEO_NGAY.md
+/thi_t_k_d_n_ai_ml_visualization_studio.md
+
+# Local settings, logs and generated files
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+coverage/
+.pytest_cache/
+.ruff_cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

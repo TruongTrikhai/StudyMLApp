@@ -1,0 +1,20 @@
+## Trực giác
+
+Ở chế độ Linear, mỗi chấm là một quan sát. Khi chạy mô hình, đường dự đoán di chuyển để giảm khoảng cách theo chiều dọc giữa đường và các chấm. Đường nét đứt là nghiệm bình phương tối thiểu tính trực tiếp từ dữ liệu.
+
+Ở chế độ Logistic, hình tròn là mẫu lớp 0, hình tam giác là mẫu lớp 1. Số phần trăm cạnh mỗi điểm là xác suất mô hình gán cho lớp 1. Dịch ngưỡng phân lớp để xem đường biên đi qua những vùng xác suất khác nhau.
+
+## Toán học
+
+Mô hình có dạng **ŷ = wx + b**. Hệ số **w** là độ dốc, **b** là giá trị dự đoán tại **x = 0**. MSE là trung bình của các bình phương sai số **(ŷ − y)²**.
+
+Runner chuẩn hóa x trước khi cập nhật gradient, rồi đổi hệ số về đơn vị ban đầu để vẽ. Đây là lý do có thể so sánh trực tiếp w và b với đường tham chiếu.
+
+Với Logistic Regression, điểm số **s = w₁x₁ + w₂x₂ + b** cho xác suất **p = 1 / (1 + exp(−s))**. Mô hình học bằng log loss nhị phân. Tại ngưỡng **t**, các điểm có **p ≥ t** thuộc lớp dự đoán 1. Đường **s = ln(t / (1 − t))** là biên giữa hai vùng.
+
+## Giả mã
+
+1. Chuẩn hóa x và khởi tạo hai hệ số bằng 0.
+2. Tính dự đoán và MSE cho hồi quy tuyến tính, hoặc tính xác suất và log loss cho phân loại.
+3. Gửi dự đoán, các hệ số và loss của bước hiện tại.
+4. Cập nhật hệ số ngược chiều gradient và lặp đến số bước đã chọn.

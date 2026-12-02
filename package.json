@@ -1,0 +1,12 @@
+{
+  "name": "ai-ml-visualization-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "new-plugin": "node --experimental-strip-types scripts/new-plugin.ts"
+  },
+  "packageManager": "pnpm@10.32.1",
+  "engines": {
+    "node": ">=22.12.0"
+  }
+}
