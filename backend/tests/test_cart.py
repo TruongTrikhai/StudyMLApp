@@ -10,7 +10,8 @@ from app.protocol import DType
 from app.runners import load_runner
 
 
-SAMPLE = json.loads((Path(__file__).resolve().parents[2] / "tests/fixtures/cart-2d.json").read_text(encoding="utf-8"))
+FIXTURES = Path(__file__).resolve().parents[2] / "tests/fixtures"
+SAMPLE = json.loads((FIXTURES / "cart-2d.json").read_text(encoding="utf-8"))
 
 
 class CARTTests(unittest.TestCase):
@@ -74,6 +75,20 @@ class CARTTests(unittest.TestCase):
         data = SAMPLE["dataset"]
         nodes = self.check_paths(data, {"max_depth": 1}, [row[:2] for row in data])
         self.assertEqual(len(nodes), 3)
+
+    def test_studio_acceptance_datasets_against_sklearn(self):
+        examples = json.loads((FIXTURES / "cart-acceptance.json").read_text(encoding="utf-8"))
+        for name, expected_leaves in [("multiSplit", 4), ("singleClass", 1)]:
+            with self.subTest(preset=name):
+                example = examples[name]
+                data = example["dataset"]
+                # Probe each cut at equality and either side, as well as points outside the training grid.
+                probes = [[x, y] for x in (-5, 0, 0.01, 2, 2.01, 5) for y in (-5, 0, 0.01, 5)]
+                nodes = self.check_paths(data, example["params"], [row[:2] for row in data] + probes)
+                leaves = nodes[nodes[:, 1] == -1]
+                self.assertEqual(len(leaves), expected_leaves)
+                self.assertEqual(int(leaves[:, 4].sum()), len(data))
+                self.assertEqual(set(leaves[:, 3]), {row[2] for row in data})
 
     def test_invalid_data_and_params(self):
         for data, params in [

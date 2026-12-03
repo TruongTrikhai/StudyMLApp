@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
 
@@ -24,6 +25,34 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 const activeLine = page => page.locator('.code-lines [aria-current="step"]')
 const finished = page => page.locator('.work-status').filter({ hasText: 'Hoàn thành' }).waitFor()
 const metric = (page, label) => page.locator('.metrics > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd').innerText()
+
+async function canvasPixels(canvas) {
+  const png = await canvas.screenshot({ scale: 'css' })
+  return canvas.evaluateHandle(async (_, base64) => {
+    const img = new Image()
+    img.src = 'data:image/png;base64,' + base64
+    await img.decode()
+    const bitmap = document.createElement('canvas')
+    bitmap.width = img.width
+    bitmap.height = img.height
+    const ctx = bitmap.getContext('2d')
+    ctx.drawImage(img, 0, 0)
+    return ctx.getImageData(0, 0, img.width, img.height)
+  }, png.toString('base64'))
+}
+
+// Read the actual SVG area covering each marker, independently of the accuracy counter.
+function regionsAtSamples(figure) {
+  return figure.locator('svg.cart-region-plot').evaluate(svg => {
+    const regions = [...svg.querySelectorAll('.cart-region')]
+    return [...svg.querySelectorAll('.cart-training-point')].map(p => {
+      const position = new DOMPoint(p.cx.baseVal.value, p.cy.baseVal.value)
+      return regions.filter(r => r.isPointInFill(position)).map(r => ({
+        leaf: Number(r.dataset.leaf), label: Number(r.dataset.label), fill: getComputedStyle(r).fill,
+      }))
+    })
+  })
+}
 
 function setRange(locator, value) {
   return locator.evaluate((input, next) => {
@@ -68,14 +97,7 @@ test('CART partitions the feature plane by fitted leaf and updates both views wh
   await button(page, 'Chạy mô hình').click()
   await finished(page)
   const figure = page.getByRole('figure', { name: 'Vùng quyết định' })
-  // Inspect the drawn geometry at every sample position, independently of the displayed score.
-  const plottedLabels = () => figure.locator('svg.cart-region-plot').evaluate(svg => {
-    const regions = [...svg.querySelectorAll('.cart-region')]
-    return [...svg.querySelectorAll('.cart-training-point')].map(p => {
-      const x = p.cx.baseVal.value, y = p.cy.baseVal.value
-      return regions.filter(r => r.isPointInFill(new DOMPoint(x, y))).map(r => Number(r.dataset.label))
-    })
-  })
+  const plottedLabels = async () => (await regionsAtSamples(figure)).map(regions => regions.map(r => r.label))
   const classes = [0,0,0,0,0,0,1,1,2,1,1,2]
   assert.deepEqual(await plottedLabels(), classes.map(c => [c]))
   assert.match(await figure.innerText(), /3 vùng lá · 12\/12 điểm đúng/)
@@ -142,26 +164,18 @@ test('a click on a visible 3D training point selects its route and rotating pres
   const figure = page.getByRole('figure', { name: 'Vùng quyết định' })
   await button(figure, '3D').click()
   const canvas = figure.locator('canvas')
-  const before = await canvas.screenshot()
   // Locate a rendered purple training dot, independent of the camera transform and hit testing.
-  const pixel = await page.evaluate(async png => {
-    const img = new Image()
-    img.src = 'data:image/png;base64,' + png
-    await img.decode()
-    const bitmap = document.createElement('canvas')
-    bitmap.width = img.width
-    bitmap.height = img.height
-    const ctx = bitmap.getContext('2d')
-    ctx.drawImage(img, 0, 0)
-    const rgba = ctx.getImageData(0, 0, img.width, img.height).data
+  const pixels = await canvasPixels(canvas)
+  const pixel = await pixels.evaluate(({ data: rgba, width }) => {
     for (let i = 0; i < rgba.length; i += 4) {
       const [r, g, b] = rgba.subarray(i, i + 3)
       if (b > 90 && r < 100 && g < 85 && b > r * 1.6) {
-        return { x: (i / 4) % img.width, y: Math.floor(i / 4 / img.width) }
+        return { x: (i / 4) % width, y: Math.floor(i / 4 / width) }
       }
     }
     throw new Error('Missing class 2 marker in the 3D scene')
-  }, before.toString('base64'))
+  })
+  await pixels.dispose()
   await canvas.click({ position: pixel })
   const route = page.locator('.cart-route')
   await route.getByText('Nhãn thật 2 · Dự đoán lớp 2').waitFor()
@@ -178,6 +192,68 @@ test('a click on a visible 3D training point selects its route and rotating pres
   await button(figure, '2D').click()
   assert.equal(await page.locator('.cart-focus-box').getAttribute('data-node'), '2')
   assert.equal(await page.locator('.cart-pick-point[aria-pressed=true]').count(), 1)
+})
+
+test('CART acceptance: each training point matches its tree leaf and colored region across the two presets', async t => {
+  const examples = JSON.parse(readFileSync(new URL('../../tests/fixtures/cart-acceptance.json', import.meta.url), 'utf8'))
+  const page = await studio(t)
+  await page.locator('.studio-heading select').selectOption('cart')
+  const picker = page.getByRole('combobox', { name: 'Chế độ / bộ dữ liệu' })
+  const figure = page.getByRole('figure', { name: 'Vùng quyết định' })
+  const graph = page.getByRole('group', { name: 'Cây phân loại CART' })
+  const route = page.getByRole('group', { name: 'Đường đi của điểm' })
+  // Reference leaf IDs from scikit-learn apply(). Leaves 1 and 6 both predict class 0.
+  const cases = [
+    { name: '16 điểm · Nhiều lần chia', data: examples.multiSplit.dataset,
+      leaves: [1,1,1,1, 1,1,1,1, 3,3,5,5, 3,3,6,6] },
+    { name: '6 điểm · Một lớp', data: examples.singleClass.dataset, leaves: [0,0,0,0,0,0] },
+  ]
+  for (const { name, data, leaves } of cases) {
+    await picker.selectOption({ label: name })
+    await page.locator('.cart-empty').waitFor()
+    assert.equal(await route.count(), 0)
+    await button(page, 'Chạy mô hình').click()
+    await finished(page)
+    const nLeaves = new Set(leaves).size
+    await figure.getByText(`${nLeaves} vùng lá · ${data.length}/${data.length} điểm đúng`).waitFor()
+    assert.equal(await graph.locator('.cart-node-face').count(), 2 * nLeaves - 1)
+    assert.equal(await figure.locator('.cart-split-line').count(), nLeaves - 1)
+    const regions = await regionsAtSamples(figure)
+    assert.equal(regions.length, data.length)
+    const palette = new Map()
+    for (const [i, [x, y, label]] of data.entries()) {
+      const hits = regions[i]
+      assert.equal(hits.length, 1)
+      assert.equal(hits[0].leaf, leaves[i])
+      assert.equal(hits[0].label, label)
+      if (palette.has(label)) assert.equal(hits[0].fill, palette.get(label))
+      palette.set(label, hits[0].fill)
+      await button(figure, `Điểm (${x}, ${y}), lớp ${label}`).click()
+      assert.equal(await route.getByRole('button').last().innerText(), 'Lá ' + leaves[i])
+      await graph.getByRole('button', { name: `Lá ${leaves[i]} Lớp ${label}`, exact: true, pressed: true }).waitFor()
+      assert.ok(await page.locator('.cart-route').getByText(`Nhãn thật ${label} · Dự đoán lớp ${label}`).isVisible())
+    }
+    assert.equal(new Set(palette.values()).size, palette.size)
+    await button(page, 'Bỏ chọn').click()
+    await button(figure, '3D').click()
+    const pixels = await canvasPixels(figure.locator('canvas'))
+    const floorColors = [...palette.values()].map(css => css.match(/\d+/g).map(Number))
+    const areas = await pixels.evaluate(({ data }, colors) => colors.map(([r, g, b]) => {
+      let count = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (Math.abs(data[i] - r) <= 2 && Math.abs(data[i+1] - g) <= 2 && Math.abs(data[i+2] - b) <= 2) count++
+      }
+      return count
+    }), floorColors)
+    await pixels.dispose()
+    assert.ok(areas.every(count => count > 25), 'each 2D class color is visible on the 3D floor')
+    await figure.getByRole('combobox').selectOption(String(data.length - 1))
+    assert.equal(await route.getByRole('button').last().innerText(), 'Lá ' + leaves.at(-1))
+  }
+  await page.getByRole('tab', { name: 'Toán học' }).click()
+  assert.match(await page.locator('.cart-gini').innerText(), /Lớp 7 có 6 mẫu/)
+  assert.equal(await page.locator('.cart-gini b').innerText(), '0')
+  assert.equal(await route.getByRole('button').count(), 1)
 })
 
 test('switch from a computing RBF session to regression, then run both regression modes', async t => {

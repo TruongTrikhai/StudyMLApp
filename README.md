@@ -48,9 +48,14 @@ Chọn một thuật toán trong danh mục, chọn chế độ rồi bấm **Ch
 | Support Vector Machine (SVM) | So sánh kernel tuyến tính và RBF trên cùng bộ điểm hai vầng trăng. Vòng bao đánh dấu vectơ hỗ trợ. Thả slider **Gamma (γ)** ở chế độ RBF để tính lại biên và hai lề. Chọn **3D** để xoay mặt điểm quyết định bằng chuột. |
 | Decision Tree (CART) | Theo các nhánh **Đúng** và **Sai** để đọc lớp dự đoán ở lá. Trên bộ 12 điểm, chọn **Nút 2** để xem điều kiện `x₂ ≤ 1` và 6 mẫu đi qua. Chọn **Lá 4** để xem dự đoán lớp 2 và 2 mẫu đi tới lá. |
 
-Trong **Decision Tree (CART)**, giảm **Độ sâu tối đa** từ 2 xuống 1. Vùng phía trên bên phải nhập vào vùng dự đoán lớp 1. Hai chấm lớp 2 vẫn giữ màu theo nhãn thật, nên số điểm đúng giảm từ 12/12 xuống 10/12. Bấm **3D** trong **Vùng quyết định** rồi kéo để xoay và xem phạm vi của từng mặt cắt.
+Trong **Decision Tree (CART)**, chọn **12 điểm · 3 lớp** rồi giảm **Độ sâu tối đa** từ 2 xuống 1. Vùng phía trên bên phải nhập vào vùng dự đoán lớp 1. Hai chấm lớp 2 vẫn giữ màu theo nhãn thật, nên số điểm đúng giảm từ 12/12 xuống 10/12. Bấm **3D** trong **Vùng quyết định** rồi kéo để xoay và xem phạm vi của từng mặt cắt.
 
 Ở độ sâu 2, bấm điểm **(3, 2)** trong cảnh 2D hoặc 3D. Cây tô đường **Nút gốc 0 → Nút 2 → Lá 4**, dự đoán lớp 2. Bấm **Nút 2** trên đường đi để tô vùng `x₁ > 0`. Thẻ **Toán học** hiển thị 4 mẫu lớp 1 và 2 mẫu lớp 2, Gini xấp xỉ 0,444. Hai số Gini của các nút con trong phép tính có thể bấm để xem từng vùng. Thẻ **Giả mã** tô nhánh sang phải vì điểm có `x₂ = 2` lớn hơn ngưỡng 1.
+
+Để so sánh hai dạng cây, đổi **Chế độ / bộ dữ liệu** rồi bấm **Chạy mô hình**.
+
+- **16 điểm · Nhiều lần chia** tạo 4 vùng ở độ sâu 3. Bấm `(-3, -3)` và `(3, 3)` để thấy hai điểm đến lá 1 và lá 6. Hai vùng cùng màu vì cả hai lá dự đoán lớp 0.
+- **6 điểm · Một lớp** tạo một vùng duy nhất. Bấm bất kỳ điểm nào để thấy đường đi chỉ gồm lá 0, dự đoán lớp 7 và Gini bằng 0 trong thẻ **Toán học**.
 
 Trong **Bài học**, chọn **Toán học** sau khi chạy mô hình. Bấm vào `w` hoặc `b` để thấy độ dốc hoặc giao điểm trên đường hồi quy. Với SVM, chọn một trong hai lề `f = −1`, `f = +1` để tô đường tương ứng. Ở góc nhìn 3D, camera hướng về lề đã chọn. Bấm lại ký hiệu để bỏ chọn.
 
