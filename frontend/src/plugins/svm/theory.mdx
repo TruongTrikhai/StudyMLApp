@@ -1,0 +1,53 @@
+import { CodeLine, LessonSection, MathLink } from '../../core/lesson/LessonPanel'
+
+<LessonSection tab="intuition">
+
+Hai kernel dùng cùng 36 điểm để bạn có thể đối chiếu biên phân lớp. {props.preset.params?.kernel === 'rbf' ? 'Kernel RBF cho phép biên uốn quanh hai vầng trăng. Tăng gamma để thu hẹp phạm vi ảnh hưởng của từng vectơ hỗ trợ.' : 'Kernel tuyến tính chia mặt phẳng bằng một đường thẳng. Hai vầng trăng uốn cong nên có những điểm nằm ở phía sai của đường này.'}
+
+Các vòng bao đánh dấu vectơ hỗ trợ. Với lề mềm, một số điểm có thể nằm trong lề hoặc bị phân loại sai. Tăng $C$ làm tăng chi phí của những vi phạm này.
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+$$
+f(x)=\sum_{i\in S}\alpha_i y_i K(x_i,x)+b
+$$
+
+$S$ là tập vectơ hỗ trợ. Trong công thức, hai lớp 0 và 1 được mã hóa lần lượt bằng $y_i=-1$ và $y_i=+1$.
+
+</LessonSection>
+
+<LessonSection tab="math" when={props.preset.params?.kernel === 'rbf'}>
+
+$$
+K(u,v)=\exp\!\left(-\gamma\lVert u-v\rVert^2\right)
+$$
+
+</LessonSection>
+
+<LessonSection tab="math" when={props.preset.params?.kernel !== 'rbf'}>
+
+$$
+K(u,v)=u^\mathsf{T}v
+$$
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+Chọn <MathLink target="boundary" label="Biên quyết định f bằng 0">$f=0$</MathLink> để tô biên phân lớp. Hai đường <MathLink target="negativeMargin" label="Lề âm f bằng trừ 1">$f=-1$</MathLink> và <MathLink target="positiveMargin" label="Lề dương f bằng 1">$f=+1$</MathLink> là các lề phía lớp 0 và lớp 1. Trong 3D, độ cao bằng điểm quyết định $f(x)$ và camera hướng về đường đã chọn.
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+<ol className="code-lines">
+  <CodeLine>Huấn luyện SVC với kernel và mức phạt đã chọn.</CodeLine>
+  <CodeLine>Lấy chỉ số vectơ hỗ trợ. Tính điểm quyết định tại các mẫu và trên lưới.</CodeLine>
+  <CodeLine active={props.step !== null}>Vẽ biên và hai lề từ kết quả của lần khớp mô hình. Khoanh các vectơ hỗ trợ.</CodeLine>
+</ol>
+
+SVC gửi một kết quả sau khi khớp xong mô hình. Mỗi lần đổi tham số sẽ cho một kết quả mới.
+
+</LessonSection>

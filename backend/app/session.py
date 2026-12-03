@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections import OrderedDict
 from statistics import mean
 from struct import pack
 from threading import Event
@@ -13,6 +14,9 @@ from .protocol import DType, Tensor, pack_frame
 from .runners import load_runner
 
 SessionId = Annotated[int, Field(strict=True, ge=1, le=0xFFFFFFFF)]
+StepId = Annotated[int, Field(strict=True, ge=0, le=0xFFFFFFFF)]
+LIGHT_FRAME_BYTES = 4096
+HEAVY_CACHE_STEPS = 64
 sample_dataset = TypeAdapter(Annotated[list[FiniteFloat], Field(min_length=1, max_length=32)])
 
 
@@ -41,7 +45,22 @@ class UpdateParams(BaseModel):
     params: dict
 
 
-control_message = TypeAdapter(Annotated[Start | Cancel | UpdateParams, Field(discriminator="type")])
+class PlaybackCommand(BaseModel):
+    session_id: SessionId
+    revision: StepId = 0
+
+
+class Ack(PlaybackCommand):
+    type: Literal["ACK"]
+    last_step_id: StepId
+
+
+class GetSnapshot(PlaybackCommand):
+    type: Literal["GET_SNAPSHOT"]
+    step_id: StepId
+
+
+control_message = TypeAdapter(Annotated[Start | Cancel | UpdateParams | Ack | GetSnapshot, Field(discriminator="type")])
 
 
 def sample_mean(values: list[float], stop: Event) -> float | None:
@@ -66,6 +85,40 @@ class SessionManager:
         self.revision = 0
         self.plugin_step = 0
         self.plugin_ms = 0
+        self.heavy_frames: OrderedDict[int, bytes] = OrderedDict()
+        self.credit = asyncio.Event()
+        self.waiting_step: int | None = None
+
+    @property
+    def cache_window(self) -> list[int] | None:
+        if not self.heavy_frames:
+            return None
+        return [next(iter(self.heavy_frames)), next(reversed(self.heavy_frames))]
+
+    def clear_playback(self) -> None:
+        self.heavy_frames.clear()
+        self.waiting_step = None
+        self.credit.set()
+
+    def matches(self, command: PlaybackCommand) -> bool:
+        return self.plugin is not None and (command.session_id, command.revision) == (self.session_id, self.revision)
+
+    def ack(self, command: Ack) -> None:
+        if self.matches(command) and command.last_step_id == self.waiting_step:
+            self.waiting_step = None
+            self.credit.set()
+
+    async def snapshot(self, command: GetSnapshot) -> None:
+        if not self.matches(command):
+            return
+        frame = self.heavy_frames.get(command.step_id)
+        if frame is not None:
+            await self.socket.send_bytes(frame)
+        else:
+            await self.socket.send_json({
+                "type": "SNAPSHOT_MISS", "session_id": self.session_id, "revision": self.revision,
+                "step_id": command.step_id, "cache_window": self.cache_window,
+            })
 
     async def start(self, command: Start) -> None:
         if command.session_id <= self.session_id:
@@ -88,6 +141,7 @@ class SessionManager:
         self.plugin = self.plugin.model_copy(update={"params": self.plugin.params | command.params})
         self.revision += 1
         self.stop.set()
+        self.clear_playback()
         if self.task is None or self.task.done():
             self.task = asyncio.create_task(self.run_revisions())
 
@@ -119,15 +173,22 @@ class SessionManager:
                     item = await asyncio.to_thread(next, frames, None)
                     if item is None or self.stop.is_set():
                         break
-                    if not streaming:
+                    step, frame = item
+                    heavy = len(frame) > LIGHT_FRAME_BYTES
+                    if heavy:
+                        self.heavy_frames[step] = frame
+                        if len(self.heavy_frames) > HEAVY_CACHE_STEPS:
+                            self.heavy_frames.popitem(last=False)
+                    if not streaming or heavy:
                         await self.status("streaming", round((monotonic() - started) * 1000), revision=revision)
                         streaming = True
-                    step, frame = item
-                    await self.socket.send_bytes(frame)
+                    if self.stop.is_set():
+                        break
+                    self.credit.clear()
+                    self.waiting_step = step
                     self.plugin_step = step
-                    if revision == 0:
-                        # Show each training step when the learner presses Run.
-                        await asyncio.sleep(0.035)
+                    await self.socket.send_bytes(frame)
+                    await self.credit.wait()
             finally:
                 frames.close()
             state, message = ("cancelled" if self.stop.is_set() else "done"), None
@@ -176,18 +237,21 @@ class SessionManager:
             "type": "STATUS",
             "session_id": self.session_id,
             "state": state,
-            "cache_window": [step, step],
+            "cache_window": self.cache_window if revision is not None else [step, step],
             "compute_ms": compute_ms,
         }
         if message:
             payload["message"] = message
         if revision is not None:
             payload["revision"] = revision
+            if state == "computing":
+                payload["light_frame_bytes"] = LIGHT_FRAME_BYTES
         await self.socket.send_json(payload)
 
     async def cancel(self, *, explicit: bool = False) -> None:
         notify = self.plugin is not None and self.task is not None and (explicit or not self.task.done())
         self.plugin = None
+        self.clear_playback()
         if self.task is not None:
             self.stop.set()
             await self.task

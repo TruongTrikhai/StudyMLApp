@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { decodeFrame } from './core/protocol/protocol'
+import { decodeSessionFrame } from './core/protocol/protocol'
+import { nextSessionId } from './core/session/identity'
 
 const labels = {
   starting: 'Đang mở phiên',
@@ -36,7 +37,8 @@ export function SampleSession() {
 
   function start() {
     if (inProgress(run)) return
-    const id = ++lastId.current
+    const id = nextSessionId()
+    lastId.current = id
     sample.current = null
     const command = JSON.stringify({
       type: 'START', session_id: id, algo_id: 'sample-mean',
@@ -58,8 +60,8 @@ export function SampleSession() {
       if (socketRef.current !== socket) return
       if (event.data instanceof ArrayBuffer) {
         try {
-          const frame = decodeFrame(event.data)
-          if (frame.sessionId !== lastId.current) return
+          const frame = decodeSessionFrame(event.data, lastId.current)
+          if (!frame) return
           const result = frame.tensors.find(tensor => tensor.tensorId === 2)
           if (result?.dtype !== 'f32' || result.values.length !== 1) throw new Error('Invalid sample mean')
           sample.current = { step: frame.stepId, mean: result.values[0] }

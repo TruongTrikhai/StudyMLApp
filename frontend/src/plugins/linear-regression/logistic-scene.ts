@@ -1,4 +1,6 @@
 import type { SceneAdapter } from '../../registry'
+import { targetColors } from '../../core/lesson/targets'
+import type { SceneTarget } from '../../core/lesson/targets'
 
 export const mountLogistic: SceneAdapter = (canvas, preset) => {
   const context = canvas.getContext('2d')
@@ -9,6 +11,7 @@ export const mountLogistic: SceneAdapter = (canvas, preset) => {
   const xmin = Math.min(...xs) - 1, xmax = Math.max(...xs) + 1
   const ymin = Math.min(...ys) - 1, ymax = Math.max(...ys) + 1
   let model: { w1: number; w2: number; b: number; threshold: number; probabilities: Float32Array } | undefined
+  let target: SceneTarget | null = null
 
   function draw() {
     const width = canvas.clientWidth, height = canvas.clientHeight
@@ -53,9 +56,9 @@ export const mountLogistic: SceneAdapter = (canvas, preset) => {
     if (model && (model.w1 !== 0 || model.w2 !== 0)) {
       const { w1, w2, b, threshold } = model
       const offset = Math.log(threshold / (1 - threshold)) - b
-      ctx.strokeStyle = '#81491c'
-      ctx.lineWidth = 2.5
-      ctx.setLineDash([6, 4])
+      ctx.strokeStyle = target === 'threshold' ? targetColors.threshold : '#81491c'
+      ctx.lineWidth = target === 'threshold' ? 5 : 2.5
+      ctx.setLineDash(target === 'threshold' ? [] : [6, 4])
       if (Math.abs(w2) > Math.abs(w1)) line(xmin, (offset - w1 * xmin) / w2, xmax, (offset - w1 * xmax) / w2)
       else line((offset - w2 * ymin) / w1, ymin, (offset - w2 * ymax) / w1, ymax)
       ctx.setLineDash([])
@@ -91,6 +94,26 @@ export const mountLogistic: SceneAdapter = (canvas, preset) => {
         ctx.fillText(Math.round(model.probabilities[i] * 100) + '%', cx + 8, cy - 6)
       }
     })
+    if (model && target === 'weights') {
+      const norm = Math.hypot(model.w1, model.w2)
+      const x = (xmin + xmax) / 2, y = (ymin + ymax) / 2
+      const length = 0.26 * Math.min(xmax - xmin, ymax - ymin)
+      const tipX = px(x + length * model.w1 / (norm || 1)), tipY = py(y + length * model.w2 / (norm || 1))
+      ctx.strokeStyle = ctx.fillStyle = targetColors.weights
+      ctx.lineWidth = 3
+      if (norm) {
+        const angle = Math.atan2(tipY - py(y), tipX - px(x))
+        ctx.beginPath()
+        ctx.moveTo(px(x), py(y))
+        ctx.lineTo(tipX, tipY)
+        for (const offset of [-0.5, 0.5]) {
+          ctx.moveTo(tipX, tipY)
+          ctx.lineTo(tipX - 10 * Math.cos(angle + offset), tipY - 10 * Math.sin(angle + offset))
+        }
+        ctx.stroke()
+      }
+      ctx.fillText(norm ? 'w' : 'w = 0', tipX + 5, tipY - 4)
+    }
   }
 
   canvas.setAttribute('aria-label', 'Dữ liệu hai lớp, xác suất thuộc lớp 1 và đường biên quyết định')
@@ -114,6 +137,15 @@ export const mountLogistic: SceneAdapter = (canvas, preset) => {
         { label: 'Phân lớp đúng', value: `${correct}/${points.length}` },
         { label: 'Ngưỡng đã áp dụng', value: threshold.toFixed(2) },
       ]
+    },
+    highlight(next) { target = next; draw() },
+    get visibleTargets(): SceneTarget[] {
+      if (!model) return []
+      const { w1, w2, b, threshold } = model
+      const level = Math.log(threshold / (1 - threshold))
+      const corners = [xmin, xmax].flatMap(x => [ymin, ymax].map(y => w1 * x + w2 * y + b))
+      return (w1 || w2) && Math.min(...corners) <= level && level <= Math.max(...corners)
+        ? ['weights', 'threshold'] : ['weights']
     },
     dispose() { observer.disconnect() },
   }

@@ -5,7 +5,7 @@ export default {
   engine: 'spatial-manifold', category: 1, subcategory: 'Hồi quy tuyến tính',
   computeBackend: 'python-live', architectureFidelity: 'verified-open', mvpTier: 'core',
   maxDatasetPoints: 5000, sliderInteractionMode: 'live-debounced',
-  supportsEpochStreaming: true, supportsPlayback: false,
+  supportsEpochStreaming: true, supportsPlayback: true,
   hyperparameters: [
     { key: 'learning_rate', label: 'Tốc độ học', min: 0.01, max: 0.5, step: 0.01, initial: 0.18 },
     { key: 'epochs', label: 'Số bước học', min: 1, max: 120, step: 1, initial: 40 },

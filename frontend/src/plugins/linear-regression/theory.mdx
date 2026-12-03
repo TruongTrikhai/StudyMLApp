@@ -1,20 +1,61 @@
-## Trực giác
+import { CodeLine, LessonSection, MathLink } from '../../core/lesson/LessonPanel'
 
-Ở chế độ Linear, mỗi chấm là một quan sát. Khi chạy mô hình, đường dự đoán di chuyển để giảm khoảng cách theo chiều dọc giữa đường và các chấm. Đường nét đứt là nghiệm bình phương tối thiểu tính trực tiếp từ dữ liệu.
+<LessonSection tab="intuition" when={props.preset.params?.mode !== 'logistic'}>
 
-Ở chế độ Logistic, hình tròn là mẫu lớp 0, hình tam giác là mẫu lớp 1. Số phần trăm cạnh mỗi điểm là xác suất mô hình gán cho lớp 1. Dịch ngưỡng phân lớp để xem đường biên đi qua những vùng xác suất khác nhau.
+Mỗi chấm là một quan sát. Đường xanh cho biết giá trị mô hình dự đoán tại mỗi $x$. Khoảng cách thẳng đứng từ chấm đến đường là độ lớn của sai số.
 
-## Toán học
+Ở bước 0, đường dự đoán nằm ngang tại 0. Sau mỗi lần cập nhật, hãy so nó với đường nét đứt, nghiệm bình phương tối thiểu trên chính bộ điểm này.
 
-Mô hình có dạng **ŷ = wx + b**. Hệ số **w** là độ dốc, **b** là giá trị dự đoán tại **x = 0**. MSE là trung bình của các bình phương sai số **(ŷ − y)²**.
+</LessonSection>
 
-Runner chuẩn hóa x trước khi cập nhật gradient, rồi đổi hệ số về đơn vị ban đầu để vẽ. Đây là lý do có thể so sánh trực tiếp w và b với đường tham chiếu.
+<LessonSection tab="intuition" when={props.preset.params?.mode === 'logistic'}>
 
-Với Logistic Regression, điểm số **s = w₁x₁ + w₂x₂ + b** cho xác suất **p = 1 / (1 + exp(−s))**. Mô hình học bằng log loss nhị phân. Tại ngưỡng **t**, các điểm có **p ≥ t** thuộc lớp dự đoán 1. Đường **s = ln(t / (1 − t))** là biên giữa hai vùng.
+Hình tròn thuộc lớp 0, hình tam giác thuộc lớp 1. Số phần trăm cạnh một điểm là xác suất mô hình gán cho lớp 1. Ở bước 0, xác suất này bằng 50% ở mọi điểm. Sau khi học, những điểm ở cùng một phía của đường biên nhận cùng nhãn dự đoán.
 
-## Giả mã
+Giữ nguyên hệ số rồi dịch ngưỡng để quan sát quyết định phân lớp thay đổi ngay cả khi xác suất giữ nguyên.
 
-1. Chuẩn hóa x và khởi tạo hai hệ số bằng 0.
-2. Tính dự đoán và MSE cho hồi quy tuyến tính, hoặc tính xác suất và log loss cho phân loại.
-3. Gửi dự đoán, các hệ số và loss của bước hiện tại.
-4. Cập nhật hệ số ngược chiều gradient và lặp đến số bước đã chọn.
+</LessonSection>
+
+<LessonSection tab="math" when={props.preset.params?.mode !== 'logistic'}>
+
+$$
+\hat y_i = w x_i + b
+$$
+
+Chọn <MathLink target="slope" label="Độ dốc w">$w$</MathLink> để xem mức tăng của đường dự đoán khi $x$ tăng một đơn vị. Chọn <MathLink target="intercept" label="Hệ số chặn b">$b$</MathLink> để đánh dấu giao điểm $(0,b)$ với trục tung.
+
+$$
+L = \frac{1}{n}\sum_{i=1}^n(\hat y_i-y_i)^2
+$$
+
+Python chuẩn hóa đầu vào khi tối ưu MSE rồi đổi $w,b$ về đơn vị của các trục trên biểu đồ.
+
+</LessonSection>
+
+<LessonSection tab="math" when={props.preset.params?.mode === 'logistic'}>
+
+$$
+s_i = w_1 x_{i1}+w_2 x_{i2}+b,\qquad
+p_i=\frac{1}{1+e^{-s_i}}
+$$
+
+Chọn <MathLink target="weights" label="Vectơ hệ số w">$\mathbf w$</MathLink> để xem hướng xác suất tăng. Chọn <MathLink target="threshold" label="Biên tại ngưỡng t">$t$</MathLink> để tô đường $p=t$. Từ ngưỡng này trở lên, mô hình dự đoán lớp 1.
+
+$$
+s=\log\frac{t}{1-t}
+$$
+
+Hàm mất mát lấy trung bình của $-\log p_i$ với mẫu lớp 1 và $-\log(1-p_i)$ với mẫu lớp 0. Ở bước 0, vectơ hệ số bằng 0 nên chưa có một đường biên riêng biệt.
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+<ol className="code-lines">
+  <CodeLine>Chuẩn hóa từng cột đầu vào theo trung bình và độ lệch chuẩn.</CodeLine>
+  <CodeLine active={props.step === 0}>Đặt hệ số và độ lệch bằng 0. Ghi dự đoán và {props.preset.params?.mode === 'logistic' ? 'log loss' : 'MSE'} ban đầu.</CodeLine>
+  <CodeLine active={props.step !== null && props.step > 0 && !props.finalEpoch}>Với mỗi bước học, cập nhật hệ số ngược chiều gradient của bước trước. Ghi dự đoán và {props.preset.params?.mode === 'logistic' ? 'log loss' : 'MSE'} mới.</CodeLine>
+  <CodeLine active={props.finalEpoch}>Sau lần cập nhật cuối, trả về hệ số, dự đoán và giá trị mất mát ở bước kết thúc.</CodeLine>
+</ol>
+
+</LessonSection>

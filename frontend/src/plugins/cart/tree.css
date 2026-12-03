@@ -1,0 +1,74 @@
+.cart-graph, .cart-empty {
+  height: clamp(320px, 35vw, 420px);
+  border: 1px solid #cbdad0;
+  border-radius: 8px;
+  background: #f6faf7;
+  overflow: hidden;
+}
+.cart-empty { display: grid; place-items: center; padding: 1rem; color: #42594e; }
+.cart-graph .cart-node { width: 116px; padding: 0; border: 0; background: transparent; }
+.cart-node-face {
+  pointer-events: auto;
+  display: grid; gap: 3px; width: 100%; min-height: 56px; padding: 7px 10px;
+  color: #173e39; background: #e6f1eb; border: 1.5px solid #75a091;
+}
+.cart-node-face small { font-size: 11px; font-weight: 500; }
+.cart-node-face strong { font-size: 16px; overflow-wrap: anywhere; }
+.cart-leaf { color: #513d24; background: #fff7e8; border-color: #c3a57a; border-radius: 18px; }
+.cart-node-face:hover, .cart-node-face[aria-pressed=true] { color: #fff; background: #245c50; border-color: #173e39; }
+.cart-node-face[aria-pressed=true] { box-shadow: 0 0 0 3px #a3c4b7; }
+.cart-graph .react-flow__edge-path { stroke: #72867b; stroke-width: 1.7; }
+.cart-graph .react-flow__edge-text { font-size: 11px; fill: #32483b; }
+.cart-graph .react-flow__controls-button {
+  width: 32px; height: 32px; padding: 7px; border-radius: 0;
+  color: #173e39; background: #fff;
+}
+.cart-graph .react-flow__controls-button:hover { background: #dceae2; }
+.cart-selection { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: baseline; margin-top: 12px; color: #38534b; }
+.cart-selection strong { color: #173e39; }
+.cart-scene {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 18px;
+}
+.cart-scene h3 { margin: 0; font-size: 1rem; }
+.cart-tree-panel, .cart-regions { min-width: 0; margin: 0; }
+.cart-tree-panel > h3, .cart-regions > header {
+  display: flex; align-items: center; justify-content: space-between; min-height: 34px; margin: 0 0 8px;
+}
+.cart-scene .cart-graph { height: clamp(270px, 25vw, 340px); }
+.cart-regions .view-switch { margin: 0; }
+.cart-region-plot, .scene-pane .cart-regions canvas {
+  display: block; width: 100%; height: clamp(270px, 25vw, 340px);
+  border: 1px solid #cbdad0; border-radius: 8px; background: #f6faf7;
+}
+.cart-split-line { stroke: #42695f; stroke-width: 1.6; }
+.cart-training-point { stroke: white; stroke-width: 1.4; }
+.cart-region-label { fill: #213c36; font-size: 12px; font-weight: 600; paint-order: stroke; stroke: #f7faf5; stroke-width: 2px; }
+.cart-ticks { fill: #42594e; font-size: 12px; font-variant-numeric: tabular-nums; }
+.cart-ticks line { stroke: #789187; }
+.cart-axis-label { fill: #23463b; font-size: 14px; font-weight: 650; }
+.cart-regions figcaption { display: grid; gap: 5px; margin-top: 12px; color: #38534b; font-size: .82rem; }
+.cart-regions figcaption strong { color: #173e39; }
+.cart-class-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.cart-class-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.cart-class-legend i { height: 9px; width: 9px; border-radius: 50%; }
+.cart-focus-box { stroke: #184f63; stroke-width: 3; fill: #2788a8; fill-opacity: .15; pointer-events: none; }
+.cart-focus-cut { stroke: #174c60; stroke-width: 3; stroke-dasharray: 6 3; pointer-events: none; }
+.cart-region-label { pointer-events: none; }
+.cart-pick-point { cursor: pointer; }
+.cart-pick-point[aria-pressed=true] circle:first-child, .cart-pick-point:focus-visible circle:first-child { stroke: #173e39; stroke-width: 2; }
+.cart-path-node .cart-node-face { border: 3px solid #20677b; }
+.cart-graph .cart-path-edge .react-flow__edge-path { stroke: #20677b; stroke-width: 4; }
+.cart-route { display: grid; gap: 7px; font-size: .85rem; margin-top: 10px; }
+.cart-route-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.cart-route-steps button, .cart-clear, .cart-gini button {
+  padding: 4px 7px; font-size: .8rem; background: #e7efeb; color: #183f3b;
+}
+.cart-route-steps button[aria-pressed=true] { background: #184f63; color: white; }
+.cart-clear { margin-top: 8px; }
+.cart-regions select { max-width: 100%; }
+.cart-gini { border-left: 3px solid #20677b; padding-left: 10px; overflow-wrap: anywhere; }
+.cart-gini p { margin: .4em 0; font-variant-numeric: tabular-nums; }
+.cart-gini-children span { display: inline-block; }
+.cart-gini-children button { border: 1px solid #518392; color: #174c60; font-variant-numeric: tabular-nums; }

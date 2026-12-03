@@ -2,7 +2,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from .protocol import SUBPROTOCOL
-from .session import SessionManager, Start, UpdateParams, control_message
+from .session import Ack, GetSnapshot, SessionManager, Start, UpdateParams, control_message
 
 app = FastAPI(title="AI & ML Visualization Studio")
 ALLOWED_ORIGINS = {"http://127.0.0.1:5173", "http://localhost:5173"}
@@ -38,6 +38,10 @@ async def session_socket(socket: WebSocket) -> None:
                 await session.start(command)
             elif isinstance(command, UpdateParams):
                 session.update(command)
+            elif isinstance(command, Ack):
+                session.ack(command)
+            elif isinstance(command, GetSnapshot):
+                await session.snapshot(command)
             elif command.session_id == session.session_id:
                 await session.cancel(explicit=True)
     except WebSocketDisconnect:

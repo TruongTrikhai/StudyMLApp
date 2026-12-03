@@ -6,17 +6,25 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "node --experimental-strip-types --test tests/protocol.test.ts"
+    "test": "node --experimental-strip-types --test tests/protocol.test.ts tests/svm-field.test.ts tests/playback.test.ts tests/cart-tree.test.ts",
+    "test:e2e": "node --test tests/studio.e2e.mjs"
   },
   "dependencies": {
+    "@xyflow/react": "^13.0.3",
+    "katex": "^0.16.47",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "three": "0.180.0"
   },
   "devDependencies": {
     "@mdx-js/rollup": "^3.1.1",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "@types/three": "0.180.0",
     "@vitejs/plugin-react": "^5.1.0",
+    "playwright": "^1.65.2",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0",
     "typescript": "~5.9.3",
     "vite": "^7.3.0"
   }

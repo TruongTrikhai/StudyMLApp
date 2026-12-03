@@ -1,6 +1,7 @@
-import type { ComponentType } from 'react'
+import type { ComponentType, PropsWithChildren } from 'react'
 import type { decodeFrame } from '../core/protocol/protocol'
 import type { engines } from './engines'
+import type { SceneTarget } from '../core/lesson/targets'
 
 export type Frame = ReturnType<typeof decodeFrame>
 export type Hyperparameter = { key: string; label: string; min: number; max: number; step: number; initial: number }
@@ -10,14 +11,20 @@ export interface Preset {
   camera: 'fit'
   params?: Record<string, string | number>
   hyperparameters?: Hyperparameter[]
-  legend?: { mark: 'point' | 'line' | 'dashed' | 'class-zero' | 'class-one'; label: string }[]
+  maxDatasetPoints?: number
+  legend?: { mark: 'point' | 'line' | 'dashed' | 'class-zero' | 'class-one' | 'support'; label: string }[]
 }
 export type Metric = { label: string; value: string }
+export interface LessonProps { preset: Preset; step: number | null; finalEpoch: boolean }
+export interface SceneProps { frame: Frame | null; preset: Preset }
+export type SceneProvider = ComponentType<PropsWithChildren<SceneProps>>
 export type SceneAdapter = (canvas: HTMLCanvasElement, preset: Preset) => {
   apply(frame: Frame): Metric[]
+  highlight?(target: SceneTarget | null): void
+  readonly visibleTargets?: SceneTarget[]
   dispose(): void
 }
-export interface AlgorithmPlugin {
+interface AlgorithmMetadata {
   id: string
   name: string
   category: 1 | 2 | 3 | 4 | 5 | 6
@@ -33,10 +40,15 @@ export interface AlgorithmPlugin {
   supportsEpochStreaming: boolean
   supportsPlayback: boolean
   hyperparameters: Hyperparameter[]
-  theoryLoader: () => Promise<{ default: ComponentType }>
-  sceneAdapter: () => Promise<{ default: SceneAdapter }>
+  theoryLoader: () => Promise<{ default: ComponentType<LessonProps> }>
   presetsLoader: () => Promise<{ default: Preset[] }>
 }
+
+type CanvasLoader = () => Promise<{ default: SceneAdapter }>
+export type AlgorithmPlugin = AlgorithmMetadata & (
+  | { sceneAdapter: CanvasLoader; scene3D?: CanvasLoader; sceneComponent?: never }
+  | { sceneComponent: () => Promise<{ default: ComponentType<SceneProps>; Provider?: SceneProvider }>; sceneAdapter?: never; scene3D?: never }
+)
 
 const metadata = import.meta.glob<AlgorithmPlugin>('../plugins/*/index.ts', { eager: true, import: 'default' })
 export const plugins = Object.values(metadata).sort((a, b) => a.name.localeCompare(b.name))

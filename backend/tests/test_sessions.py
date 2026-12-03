@@ -12,6 +12,7 @@ from websockets.exceptions import InvalidStatus
 
 from app.main import app
 from app.protocol import DType, SUBPROTOCOL, Tensor, pack_frame
+from app.runners import svm
 from app.session import sample_mean
 
 
@@ -47,7 +48,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((message["type"], message["session_id"], message["state"]),
                          ("STATUS", session_id, state))
         self.assertGreaterEqual(message["compute_ms"], 0)
-        self.assertEqual(message["cache_window"], [0, 0])
+        self.assertEqual(message["cache_window"], None if "revision" in message else [0, 0])
         return message
 
     async def test_origin_allowlist(self):
@@ -120,12 +121,46 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                     steps.append(step)
                     if session_id == 1 and step == 0:
                         await ws.send(json.dumps({"type": "CANCEL", "session_id": 1}))
+                    else:
+                        await ws.send(json.dumps({"type": "ACK", "session_id": session_id, "last_step_id": step}))
                 if session_id == 1:
                     self.assertEqual(terminal["state"], "cancelled")
                     self.assertLess(len(steps), 121)
                 else:
                     self.assertEqual(steps, [0, 1, 2])
                     self.assertEqual(terminal["state"], "done")
+
+    async def test_cancel_rbf_while_scoring_releases_worker_without_sending_frame(self):
+        scoring, finished = Event(), Event()
+        original_steps = svm.Runner.steps
+        original_score = svm.SVC.decision_function
+
+        def observed_steps(runner, dataset, params):
+            def score_first_batch(model, samples):
+                scores = original_score(model, samples)
+                scoring.set()
+                # Keep the real worker in its first scored batch until CANCEL arrives.
+                if not runner.cancel_event.wait(5):
+                    raise TimeoutError("SVM did not receive cancellation")
+                return scores
+
+            try:
+                with patch.object(svm.SVC, "decision_function", score_first_batch):
+                    yield from original_steps(runner, dataset, params)
+            finally:
+                finished.set()
+
+        with patch.object(svm.Runner, "steps", observed_steps):
+            async with connect(self.url, origin="http://localhost:5173", subprotocols=[SUBPROTOCOL], proxy=None) as ws:
+                await ws.send(json.dumps({
+                    "type": "START", "session_id": 1, "algo_id": "svm", "params": {"kernel": "rbf"},
+                    "dataset": [[-1, 0, 0], [0, 1, 1], [1, 0, 0], [1, 1, 1]],
+                }))
+                await self.expect(ws, 1, "computing")
+                self.assertTrue(await asyncio.to_thread(scoring.wait, 3))
+                await ws.send(json.dumps({"type": "CANCEL", "session_id": 1}))
+                await self.expect(ws, 1, "cancelled")
+                self.assertTrue(finished.is_set())
 
     async def test_disconnect_releases_worker(self):
         started, finished = Event(), Event()
@@ -165,6 +200,8 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
                         if isinstance(packet, bytes):
                             if current == revision:
                                 frames.append(packet)
+                                await ws.send(json.dumps({"type": "ACK", "session_id": 8, "revision": revision,
+                                                          "last_step_id": expected_step}))
                             continue
                         status = json.loads(packet)
                         if status["state"] == "computing":
@@ -180,3 +217,45 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             await final_frame(3, 9, 0.8)
             await ws.send(json.dumps({"type": "UPDATE_PARAMS", "session_id": 8, "params": {"epochs": 3}}))
             await final_frame(4, 3, 0.8)
+
+    async def test_ack_pressure_and_heavy_snapshot_window(self):
+        async with connect(self.url, origin="http://localhost:5173", subprotocols=[SUBPROTOCOL], proxy=None) as ws:
+            async def send(kind, **fields):
+                await ws.send(json.dumps({"type": kind, "session_id": 1, **fields}))
+
+            await send("START", algo_id="linear-regression", dataset=[[i, 2 * i + 1] for i in range(1200)],
+                       params={"epochs": 70})
+            await self.expect(ws, 1, "computing")
+            saved = None
+            for step in range(71):
+                status = json.loads(await asyncio.wait_for(ws.recv(), 3))
+                self.assertEqual(status["cache_window"], [max(0, step - 63), step])
+                frame = await asyncio.wait_for(ws.recv(), 3)
+                self.assertEqual(struct.unpack_from("<II", frame, 8), (1, step))
+                if step == 7:
+                    saved = frame
+                if step == 1:
+                    await send("ACK", last_step_id=0)
+                    await send("ACK", last_step_id=1, revision=5)
+                    with self.assertRaises(TimeoutError):
+                        await asyncio.wait_for(ws.recv(), 0.1)
+                if step == 70:
+                    await send("GET_SNAPSHOT", step_id=7)
+                    self.assertEqual(await asyncio.wait_for(ws.recv(), 3), saved)
+                    with self.assertRaises(TimeoutError):
+                        await asyncio.wait_for(ws.recv(), 0.1)
+                await send("ACK", last_step_id=step)
+            self.assertEqual(json.loads(await ws.recv())["state"], "done")
+            await send("GET_SNAPSHOT", step_id=7)
+            self.assertEqual(await ws.recv(), saved)
+            await send("GET_SNAPSHOT", step_id=6)
+            miss = json.loads(await ws.recv())
+            self.assertEqual((miss["type"], miss["step_id"], miss["cache_window"]), ("SNAPSHOT_MISS", 6, [7, 70]))
+            await send("UPDATE_PARAMS", params={"epochs": 2})
+            status = await self.expect(ws, 1, "computing")
+            self.assertEqual(status["revision"], 1)
+            await send("GET_SNAPSHOT", step_id=7, revision=1)
+            while True:
+                packet = await asyncio.wait_for(ws.recv(), 3)
+                if isinstance(packet, str) and json.loads(packet)["type"] == "SNAPSHOT_MISS":
+                    break

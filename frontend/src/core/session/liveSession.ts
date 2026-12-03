@@ -1,5 +1,8 @@
-import { decodeFrame } from '../protocol/protocol'
+import { decodeSessionFrame } from '../protocol/protocol'
+import { nextSessionId } from './identity'
 import type { Frame } from '../../registry'
+import { Playback } from '../playback/playback'
+import type { PlaybackState } from '../playback/playback'
 
 export type RunState = 'idle' | 'connecting' | 'computing' | 'streaming' | 'updating' |
   'cancelling' | 'cancelled' | 'done' | 'error'
@@ -14,29 +17,45 @@ export class LiveSession {
   private accepted = -1
   private lastStep = -1
   private cancelling = false
+  private lightBytes = 0
+  readonly playback?: Playback
 
   constructor(
     private pluginId: string,
     private dataset: number[][],
     private onState: (state: RunState, message?: string) => void,
-    private onFrame: (frame: Frame) => void,
-  ) {}
+    private onFrame: (frame: Frame, params: Params) => void,
+    onPlayback?: (state: PlaybackState) => void,
+  ) {
+    if (onPlayback) this.playback = new Playback(frame => onFrame(frame, this.params), onPlayback,
+      step => this.control('ACK', { last_step_id: step }),
+      step => this.control('GET_SNAPSHOT', { step_id: step }))
+  }
+
+  private control(type: string, fields: Record<string, number>) {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify({
+      type, session_id: this.id, revision: this.revision, ...fields,
+    }))
+  }
 
   close() {
     clearTimeout(this.timer)
     this.timer = undefined
     const socket = this.socket
     this.socket = null
+    this.playback?.reset()
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'CANCEL', session_id: this.id }))
     socket?.close()
   }
 
-  start(params: Params) {
+  start(params: Params, autoplay = true) {
     this.close()
     this.params = params
-    this.id++
+    this.id = nextSessionId()
     this.revision = 0
     this.accepted = this.lastStep = -1
     this.cancelling = false
+    this.playback?.reset(autoplay)
     const socket = new WebSocket('ws://127.0.0.1:8000/ws', 'mlviz.v2')
     this.socket = socket
     socket.binaryType = 'arraybuffer'
@@ -55,26 +74,43 @@ export class LiveSession {
       try {
         if (event.data instanceof ArrayBuffer) {
           if (this.accepted !== this.revision || this.cancelling) return
-          const frame = decodeFrame(event.data)
-          if (frame.sessionId === this.id && frame.stepId > this.lastStep) {
-            this.onFrame(frame)
-            this.lastStep = frame.stepId
+          const frame = decodeSessionFrame(event.data, this.id)
+          if (!frame) return
+          if (frame.stepId <= this.lastStep) {
+            this.playback?.snapshot(frame.stepId, frame)
+            return
           }
+          this.lastStep = frame.stepId
+          if (this.playback) this.playback.append(frame, event.data.byteLength > this.lightBytes)
+          else this.onFrame(frame, this.params)
+          // A parameter preview and a single-result plugin both complete immediately.
+          if (!this.playback || this.revision > 0) this.control('ACK', { last_step_id: frame.stepId })
           return
         }
         const status = JSON.parse(event.data)
-        if (status.type !== 'STATUS' || status.session_id !== this.id || status.revision !== this.revision) return
+        if (status.session_id !== this.id || status.revision !== this.revision) return
+        if (status.type === 'SNAPSHOT_MISS') {
+          this.playback?.window(status.cache_window)
+          this.playback?.snapshot(status.step_id, null)
+          return
+        }
+        if (status.type !== 'STATUS') return
         if (this.cancelling && status.state !== 'cancelled' && status.state !== 'error') return
         switch (status.state) {
           case 'computing':
             // Ordered WebSocket delivery makes this the boundary between sets of binary frames.
             this.accepted = this.revision
             this.lastStep = -1
+            this.lightBytes = status.light_frame_bytes
             this.onState('computing')
             break
-          case 'streaming': this.onState('streaming'); break
+          case 'streaming':
+            this.playback?.window(status.cache_window)
+            this.onState('streaming')
+            break
           case 'done':
             if (this.lastStep < 0) throw new Error('Phiên kết thúc trước khi nhận được dữ liệu.')
+            this.playback?.finish()
             this.onState('done')
             break
           case 'cancelled': this.close(); this.onState('cancelled'); break
@@ -95,22 +131,32 @@ export class LiveSession {
   update(params: Params) {
     this.params = params
     clearTimeout(this.timer)
+    if (this.lastStep >= 0) this.playback?.pause()
     this.onState('updating')
     this.timer = setTimeout(() => {
-      this.timer = undefined
-      if (this.socket?.readyState === WebSocket.CONNECTING) return
-      if (this.socket?.readyState !== WebSocket.OPEN) {
-        this.start(this.params)
-        return
-      }
-      this.revision++
-      this.socket.send(JSON.stringify({ type: 'UPDATE_PARAMS', session_id: this.id, params: this.params }))
+      this.commit(this.params)
     }, 80)
+  }
+
+  commit(params: Params) {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    this.params = params
+    if (this.socket?.readyState === WebSocket.CONNECTING) return
+    if (this.socket?.readyState !== WebSocket.OPEN) {
+      this.start(params)
+      return
+    }
+    this.revision++
+    this.playback?.reset()
+    this.onState('updating')
+    this.socket.send(JSON.stringify({ type: 'UPDATE_PARAMS', session_id: this.id, params }))
   }
 
   cancel() {
     clearTimeout(this.timer)
     this.timer = undefined
+    this.playback?.pause()
     if (this.socket?.readyState !== WebSocket.OPEN) {
       this.close()
       this.onState('cancelled')

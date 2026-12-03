@@ -22,6 +22,11 @@ function checkPadding(view: DataView, start: number, end: number) {
   }
 }
 
+export function decodeSessionFrame(buffer: ArrayBuffer, activeId: number) {
+  if (buffer.byteLength >= 16 && new DataView(buffer).getUint32(8, true) !== activeId) return null
+  return decodeFrame(buffer)
+}
+
 export function decodeFrame(buffer: ArrayBuffer) {
   const view = new DataView(buffer)
   if (buffer.byteLength < 16 || buffer.byteLength % 8 !== 0) throw new Error('Invalid frame length')

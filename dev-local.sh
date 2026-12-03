@@ -2,12 +2,7 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")"
 
-if command -v pnpm >/dev/null 2>&1; then
-  pnpm install --frozen-lockfile
-else
-  corepack pnpm install --frozen-lockfile
-fi
-uv sync --locked --project backend
+node --run setup
 
 # Give each service and its reload workers their own process group.
 set -m

@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { decodeFrame } from '../src/core/protocol/protocol.ts'
+import { decodeFrame, decodeSessionFrame } from '../src/core/protocol/protocol.ts'
 
 type TensorCase = { id: number; dtype: string; shape: number[]; minmax?: number[]; values: number[] }
 type FrameCase = { session: number; step: number; ids: number[]; offsets: number[]; hex?: string }
@@ -44,6 +44,16 @@ for (const [i, spec] of fixtures.frames.entries()) {
     }
   })
 }
+
+test('discard stale session tensors before decoding their payload', () => {
+  const buffer = bufferFromHex(frames[0])
+  const { session, step } = fixtures.frames[0]
+  assert.equal(decodeSessionFrame(buffer, session)?.stepId, step)
+  assert.equal(decodeSessionFrame(buffer, session + 1), null)
+  new DataView(buffer).setUint8(20, 255)
+  assert.equal(decodeSessionFrame(buffer, session + 1), null)
+  assert.throws(() => decodeSessionFrame(buffer, session))
+})
 
 test('reject inconsistent frame lengths and descriptors', () => {
   const reference = bufferFromHex(fixtures.frames[0].hex!)

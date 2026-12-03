@@ -1,5 +1,7 @@
 import type { SceneAdapter } from '../../registry'
 import { mountLogistic } from './logistic-scene'
+import { targetColors } from '../../core/lesson/targets'
+import type { SceneTarget } from '../../core/lesson/targets'
 
 const mount: SceneAdapter = (canvas, preset) => {
   if (preset.params?.mode === 'logistic') return mountLogistic(canvas, preset)
@@ -15,6 +17,8 @@ const mount: SceneAdapter = (canvas, preset) => {
   const slope = variance ? average(xs.map((x, i) => (x - xMean) * (ys[i] - yMean))) / variance : 0
   const intercept = yMean - slope * xMean
   let predictions: Float32Array | undefined
+  let model: { w: number; b: number } | undefined
+  let target: SceneTarget | null = null
 
   function draw() {
     if (!ctx) return
@@ -27,8 +31,9 @@ const mount: SceneAdapter = (canvas, preset) => {
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
     ctx.clearRect(0, 0, width, height)
-    const xmin = Math.floor(Math.min(...xs)) - 1, xmax = Math.ceil(Math.max(...xs)) + 1
-    const ymin = Math.floor(Math.min(0, ...ys)) - 1, ymax = Math.ceil(Math.max(0, ...ys)) + 1
+    const xmin = Math.floor(Math.min(0, ...xs)) - 1, xmax = Math.ceil(Math.max(1, ...xs)) + 1
+    const guideY = model && target ? [model.b, model.b + (target === 'slope' ? model.w : 0)] : []
+    const ymin = Math.floor(Math.min(0, ...ys, ...guideY)) - 1, ymax = Math.ceil(Math.max(0, ...ys, ...guideY)) + 1
     const px = (x: number) => 36 + (x - xmin) / (xmax - xmin) * (width - 56)
     const py = (y: number) => height - 27 - (y - ymin) / (ymax - ymin) * (height - 48)
     function line(x1: number, y1: number, x2: number, y2: number) {
@@ -80,6 +85,27 @@ const mount: SceneAdapter = (canvas, preset) => {
       ctx.strokeStyle = 'white'
       ctx.stroke()
     }
+    if (model && (target === 'slope' || target === 'intercept')) {
+      const { w, b } = model
+      ctx.strokeStyle = ctx.fillStyle = targetColors[target]
+      ctx.lineWidth = 3
+      ctx.textAlign = 'left'
+      if (target === 'intercept') {
+        ctx.beginPath()
+        ctx.arc(px(0), py(b), 8, 0, 2 * Math.PI)
+        ctx.stroke()
+        ctx.fillText('b = ' + b.toFixed(3), px(0) + 10, py(b) - 7)
+      } else {
+        ctx.setLineDash([3, 3])
+        line(0, b, 1, b)
+        line(1, b, 1, b + w)
+        ctx.setLineDash([])
+        ctx.lineWidth = 5
+        line(0, b, 1, b + w)
+        ctx.fillText('Δx = 1', px(0.25), py(b) + 16)
+        ctx.fillText('Δŷ = ' + w.toFixed(3), px(1) + 5, py(b + w / 2) - 4)
+      }
+    }
   }
   const observer = new ResizeObserver(draw)
   observer.observe(canvas)
@@ -94,14 +120,16 @@ const mount: SceneAdapter = (canvas, preset) => {
         throw new Error('Gói dữ liệu hồi quy không hợp lệ.')
       }
       predictions = fitted.values
-      draw()
       const [w, b, loss] = metrics.values
+      model = { w, b }
+      draw()
       return [
         { label: 'Độ dốc w', value: w.toFixed(5) },
         { label: 'Hệ số chặn b', value: b.toFixed(5) },
         { label: 'MSE', value: loss.toExponential(3) },
       ]
     },
+    highlight(next) { target = next; draw() },
     dispose() { observer.disconnect() },
   }
 }

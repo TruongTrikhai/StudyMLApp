@@ -37,17 +37,25 @@ const mount: SceneAdapter = () => ({
 })
 export default mount
 `],
-  [join(dir, 'theory.mdx'), `## Trực giác
+  [join(dir, 'theory.mdx'), `import { LessonSection } from '../../core/lesson/LessonPanel'
+
+<LessonSection tab="intuition">
 
 {/* Mô tả điều người học sẽ thấy trong cảnh. */}
 
-## Toán học
+</LessonSection>
+
+<LessonSection tab="math">
 
 {/* Giới thiệu công thức và các đại lượng. */}
 
-## Giả mã
+</LessonSection>
+
+<LessonSection tab="code">
 
 {/* Liệt kê các bước tương ứng với runner. */}
+
+</LessonSection>
 `],
   [join(dir, 'index.ts'), `import type { AlgorithmPlugin } from '../../registry'
 

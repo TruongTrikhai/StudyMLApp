@@ -1,0 +1,30 @@
+import { LessonSection } from '../../core/lesson/LessonPanel'
+import { GiniDetails, CartCode } from './CartLesson'
+
+<LessonSection tab="intuition">
+
+Chọn một nút trên cây để tô vùng chứa các mẫu đi qua nút đó. Chọn một điểm trên bản đồ để hiện đường đi từ gốc tới lá. Bấm từng nút trên đường đi rồi mở **Toán học** hoặc **Giả mã** để xem phép chia tại đó.
+
+Thử giảm **Độ sâu tối đa** từ 2 xuống 1 và quan sát hai điểm lớp 2 ở phía trên bên phải. Khi bỏ phép chia theo $x_2$, cây dự đoán lớp 1 cho cả nửa mặt phẳng bên phải.
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+Ở nút chia, $x_j \leq t$ đưa điểm sang trái và $x_j > t$ đưa điểm sang phải. Tại lá, cây dự đoán lớp có nhiều mẫu nhất.
+
+Với $p_k$ là tỷ lệ mẫu thuộc lớp $k$ ở nút đang xem, độ hỗn tạp là $G=1-\sum_k p_k^2$. CART chọn phép chia làm giảm Gini nhiều nhất, có tính đến số mẫu của hai nút con.
+
+$$
+\Delta G=G-\frac{n_L}{n}G_L-\frac{n_R}{n}G_R
+$$
+
+<GiniDetails />
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+<CartCode />
+
+</LessonSection>

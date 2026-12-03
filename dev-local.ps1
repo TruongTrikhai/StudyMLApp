@@ -45,22 +45,8 @@ try {
         throw "Port(s) $($occupied -join ', ') already in use and Studio is not ready. Check the process using each port before retrying."
     }
 
-    $uv = Get-Command uv.exe -CommandType Application -ErrorAction SilentlyContinue
-    if ($uv) {
-        $uvPath = $uv.Source
-    } else {
-        $uvPath = Join-Path $root '.tools\Scripts\uv.exe'
-        if (-not (Test-Path -LiteralPath $uvPath)) { throw 'Install uv and run this script again.' }
-    }
-    $pnpm = Get-Command pnpm.cmd,pnpm.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($pnpm) {
-        & $pnpm.Source install --frozen-lockfile
-    } else {
-        & corepack.cmd pnpm install --frozen-lockfile
-    }
-    if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
-    & $uvPath sync --locked --project backend
-    if ($LASTEXITCODE -ne 0) { throw 'Backend dependency installation failed.' }
+    & node.exe --run setup
+    if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed.' }
 
     New-Item -ItemType Directory -Force -Path $logDir | Out-Null
     $backend = Start-Process -FilePath (Join-Path $root 'backend\.venv\Scripts\python.exe') `

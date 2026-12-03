@@ -1,15 +1,27 @@
 # StudyMLApp
 
-StudyMLApp là ứng dụng học máy chạy trên máy cá nhân. Bạn có thể xem đường hồi quy thay đổi sau mỗi bước học, hoặc kéo ngưỡng phân lớp để quan sát biên quyết định. Python tính dự đoán và loss, rồi gửi kết quả qua WebSocket để giao diện React vẽ lên canvas.
+StudyMLApp là ứng dụng học máy chạy trên máy cá nhân. Bạn có thể xem đường hồi quy thay đổi sau mỗi bước học, kéo ngưỡng phân lớp để quan sát biên quyết định hoặc lần theo các nhánh của cây CART. Python huấn luyện mô hình và gửi kết quả qua WebSocket để giao diện React hiển thị.
 
-## Chạy ứng dụng
+## Cài tất cả thư viện sau khi clone
 
-Cần có Git, Node.js từ 22.12, uv và pnpm 10.32.1 hoặc Corepack. Backend dùng Python 3.11 hoặc 3.12. Lần chạy đầu cần Internet để tải các gói phụ thuộc.
+Máy cần có Git, Node.js từ 22.12 (kèm npm) và uv. Lần cài đầu cần Internet. uv sẽ tìm Python 3.11 hoặc 3.12 phù hợp và có thể tải Python nếu máy còn thiếu. [Tải Node.js](https://nodejs.org/en/download) · [Hướng dẫn cài uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
 git clone https://github.com/TruongTrikhai/StudyMLApp.git
 cd StudyMLApp
 ```
+
+Từ thư mục `StudyMLApp`, chạy **một lệnh** trên Windows, macOS hoặc Linux để cài thư viện cho cả frontend và backend.
+
+```shell
+node --run setup
+```
+
+Lệnh dùng pnpm theo phiên bản của dự án để cài các gói JavaScript từ `pnpm-lock.yaml`. uv tạo môi trường Python tại `backend/.venv` và cài các gói từ `backend/uv.lock`. Bạn có thể chạy lại lệnh này sau khi kéo mã mới.
+
+## Chạy ứng dụng
+
+Từ cùng thư mục, chọn lệnh phù hợp với hệ điều hành.
 
 **Windows · PowerShell**
 
@@ -25,16 +37,30 @@ bash ./dev-local.sh
 
 Script cài các phụ thuộc theo lockfile và khởi động cả hai dịch vụ. Mở [Studio trên máy của bạn](http://127.0.0.1:5173/). Giữ terminal mở trong lúc sử dụng và nhấn `Ctrl+C` trong terminal đã khởi động dịch vụ để dừng. Trên Windows, nếu Studio đã chạy, script sẽ in địa chỉ của phiên hiện tại.
 
-## Thử hai mô hình
+## Thử các mô hình
 
-Trong danh mục **Linear / Logistic Regression**, chọn một bộ dữ liệu rồi bấm **Chạy mô hình**.
+Chọn một thuật toán trong danh mục, chọn chế độ rồi bấm **Chạy mô hình**.
 
 | Chế độ | Có thể thử gì? |
 | --- | --- |
 | Linear Regression | Chạy 40 bước mặc định trên 7 điểm thuộc đường `y = 2x + 1`. So đường dự đoán với đường tham chiếu, theo dõi độ dốc tiến về 2, hệ số chặn tiến về 1 và MSE tiến về 0. |
 | Logistic Regression | Xem xác suất thuộc lớp 1 bên cạnh từng điểm. Kéo **Ngưỡng phân lớp** và quan sát đường biên cùng số điểm được phân lớp đúng. |
+| Support Vector Machine (SVM) | So sánh kernel tuyến tính và RBF trên cùng bộ điểm hai vầng trăng. Vòng bao đánh dấu vectơ hỗ trợ. Thả slider **Gamma (γ)** ở chế độ RBF để tính lại biên và hai lề. Chọn **3D** để xoay mặt điểm quyết định bằng chuột. |
+| Decision Tree (CART) | Theo các nhánh **Đúng** và **Sai** để đọc lớp dự đoán ở lá. Trên bộ 12 điểm, chọn **Nút 2** để xem điều kiện `x₂ ≤ 1` và 6 mẫu đi qua. Chọn **Lá 4** để xem dự đoán lớp 2 và 2 mẫu đi tới lá. |
 
-Mở **Bài học** ngay dưới biểu đồ để xem trực giác, công thức và giả mã. Bạn có thể chỉnh tốc độ học, số bước hoặc hủy phiên đang chạy.
+Trong **Decision Tree (CART)**, giảm **Độ sâu tối đa** từ 2 xuống 1. Vùng phía trên bên phải nhập vào vùng dự đoán lớp 1. Hai chấm lớp 2 vẫn giữ màu theo nhãn thật, nên số điểm đúng giảm từ 12/12 xuống 10/12. Bấm **3D** trong **Vùng quyết định** rồi kéo để xoay và xem phạm vi của từng mặt cắt.
+
+Ở độ sâu 2, bấm điểm **(3, 2)** trong cảnh 2D hoặc 3D. Cây tô đường **Nút gốc 0 → Nút 2 → Lá 4**, dự đoán lớp 2. Bấm **Nút 2** trên đường đi để tô vùng `x₁ > 0`. Thẻ **Toán học** hiển thị 4 mẫu lớp 1 và 2 mẫu lớp 2, Gini xấp xỉ 0,444. Hai số Gini của các nút con trong phép tính có thể bấm để xem từng vùng. Thẻ **Giả mã** tô nhánh sang phải vì điểm có `x₂ = 2` lớn hơn ngưỡng 1.
+
+Trong **Bài học**, chọn **Toán học** sau khi chạy mô hình. Bấm vào `w` hoặc `b` để thấy độ dốc hoặc giao điểm trên đường hồi quy. Với SVM, chọn một trong hai lề `f = −1`, `f = +1` để tô đường tương ứng. Ở góc nhìn 3D, camera hướng về lề đã chọn. Bấm lại ký hiệu để bỏ chọn.
+
+Trong thẻ **Giả mã**, dòng được tô và số bước đi theo cảnh đang xem, kể cả lúc tua lùi. Ở hồi quy, bước 0 ghi trạng thái khởi tạo và mỗi bước sau ghi kết quả một lần cập nhật gradient. SVM trả về một kết quả cho mỗi lần khớp mô hình.
+
+### Phát lại từng bước học
+
+Trong **Linear / Logistic Regression**, bấm **Tạm dừng** để giữ nguyên cảnh. Dùng **Lùi 1 bước**, **Tiến 1 bước** hoặc kéo thanh **Lịch sử bước học** để xem lại dự đoán và loss của bước đã chọn. Nút **Phát** tiếp tục từ đó với tốc độ từ 0,25× đến 4×. **Chạy lại từ bước 0** mở phiên mới với các tham số hiện tại và dừng ở bước đầu.
+
+Để thử giới hạn bộ đệm, chọn **Linear Regression · 1.200 điểm**, đặt **Số bước học** thành 70 và bấm **Chạy mô hình** khi nút sẵn sàng. Sau bước 70, bạn có thể tua trong khoảng 7–70. Vùng 0–6 chuyển sang màu xám có sọc. Python giữ 64 bước nặng gần nhất và trả lại dữ liệu gốc khi tua. Với bộ dữ liệu nhỏ, trình duyệt giữ tối đa 500 bước nhẹ và tua trực tiếp.
 
 ## Phát triển và kiểm thử
 
@@ -46,7 +72,34 @@ pnpm --filter studio-frontend test
 pnpm --filter studio-frontend build
 ```
 
+Để chạy lại bài nghiệm thu trên trình duyệt, khởi động Studio như hướng dẫn ở trên và mở terminal thứ hai trong thư mục dự án. Cài Chromium ở lần đầu, rồi chạy bài kiểm thử.
+
+```shell
+pnpm --filter studio-frontend exec playwright install chromium --only-shell
+pnpm --filter studio-frontend test:e2e
+```
+
+Bài nghiệm thu chạy hai chế độ hồi quy và hai kernel SVM, chuyển từ RBF đang tính sang hồi quy, tua đến ranh giới bộ đệm rồi kiểm tra cảnh và giả mã khi chạy lại từ bước 0.
+Bài nghiệm thu CART kiểm tra điều kiện chia, nhãn lá và số mẫu tại từng nút. Khi đổi độ sâu, bài thử đối chiếu vùng màu tại vị trí cả 12 điểm với dự đoán mong đợi và kiểm tra cả hai góc nhìn.
+
 Bộ kiểm thử frontend gọi Python để tạo gói tensor và kiểm tra TypeScript giải mã đúng giá trị. Để thêm khung thuật toán mới, chạy `pnpm new-plugin ten-thuat-toan --engine=spatial-manifold`. CLI tạo metadata, bài học MDX, adapter vẽ, bộ dữ liệu mẫu và Python runner. Registry tự nhận plugin mới.
+
+### Kiểm tra cây phân loại CART
+
+Runner Python `cart` dùng tiêu chí Gini của scikit-learn. Gửi [lệnh START mẫu](./tests/fixtures/cart-2d.json) qua WebSocket `mlviz.v2` để chạy 12 điểm thuộc ba lớp. Mỗi điểm có dạng `[x₁, x₂, nhãn]`. Tham số `max_depth` giới hạn độ sâu của cây. Có thể bỏ qua để cây phát triển đến khi hết phép chia hợp lệ.
+
+Runner gửi một frame ở bước 0. Mỗi hàng ứng với một nút, gốc là hàng 0.
+
+| Tensor | Dữ liệu |
+| --- | --- |
+| 1 · `f32[N,5]` | Năm cột lần lượt là chỉ số đặc trưng (0 hoặc 1 ở nút chia), nút trái, nút phải, nhãn dự đoán và số mẫu. Hai nút con bằng −1 đánh dấu lá. Nhãn nguyên từ −2²⁴ đến 2²⁴ được lưu chính xác. |
+| 2 · `u8[N,8]` | Tám byte mỗi nút lưu ngưỡng float64 little-endian gốc của scikit-learn. Chỉ đọc ngưỡng tại nút chia. |
+
+Để dò cây trong JavaScript, so sánh `Math.fround(x[feature]) <= threshold` và đi sang trái nếu đúng. Với bộ mẫu, điểm `(3, 2)` đi từ nút 0 qua nút 2 tới lá 4, dự đoán lớp 2. Lệnh sau đối chiếu đường đi, lá và nhãn với scikit-learn.
+
+```shell
+uv run --directory backend --locked python -m unittest discover -s tests -p test_cart.py -v
+```
 
 | Thư mục | Nội dung |
 | --- | --- |

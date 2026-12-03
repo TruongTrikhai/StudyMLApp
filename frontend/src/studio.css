@@ -26,7 +26,7 @@ body { margin: 0; }
   background: #173e39;
   font-size: 1.55rem;
 }
-main { max-width: 900px; margin: 0 auto; padding: clamp(44px, 8vw, 96px) 20px; }
+main { max-width: 1120px; margin: 0 auto; padding: clamp(44px, 8vw, 96px) 20px; }
 h1 { font-size: clamp(2.35rem, 6vw, 4rem); line-height: 1.12; letter-spacing: -0.055em; margin: 0; }
 .intro { max-width: 570px; margin: 16px 0 38px; line-height: 1.65; color: #4c6363; }
 section { background: white; border: 1px solid #d2ddd6; border-radius: 16px; overflow: hidden; }
@@ -63,8 +63,9 @@ a { color: #26574c; text-underline-offset: 3px; }
 .plugin-title { padding: 16px 22px; background: #e8f0eb; }
 .plugin-title h2 { padding: 0; margin-right: auto; }
 .plugin-title span { color: #385b4f; font-size: .78rem; font-family: monospace; }
-.workbench { display: grid; grid-template-columns: minmax(155px, 29%) minmax(0, 1fr); }
-.controls { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; border-right: 1px solid #d2ddd6; }
+.workbench { display: grid; grid-template-columns: minmax(245px, 35%) minmax(0, 1fr); }
+.lesson-sidebar { min-width: 0; border-right: 1px solid #d2ddd6; }
+.controls { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; }
 .controls h3, .controls p { margin: 0; }
 .preset-name, .work-status { font-size: .88rem; line-height: 1.5; }
 .work-status { color: #38534b; }
@@ -75,6 +76,14 @@ a { color: #26574c; text-underline-offset: 3px; }
 .legend-point { width: 8px; height: 8px; background: #163d39; border-radius: 50%; }
 .legend-line, .legend-dashed { width: 19px; border-top: 3px solid #08795a; }
 .legend-dashed { border-top: 2px dashed #a86b31; }
+.legend-support { width: 12px; height: 12px; border: 1.5px solid #283b40; border-radius: 50%; }
+.scene-stage { position: relative; }
+.scene-stage[aria-busy=true] canvas { opacity: .7; }
+.computing-badge { position: absolute; top: 8px; right: 8px; padding: 4px 9px; background: #173e39; color: white; border-radius: 5px; font-size: .82rem; pointer-events: none; }
+.view-switch { display: flex; justify-content: flex-end; gap: 4px; margin: 0 0 8px; }
+.view-switch small { margin-right: auto; align-self: center; color: #42574d; }
+.view-switch button { padding: 4px 10px; background: #edf3ef; color: #173e39; }
+.view-switch button[aria-pressed=true] { background: #173e39; color: white; }
 .legend-class-zero { width: 9px; height: 9px; border-radius: 50%; background: #22648c; }
 .legend-class-one { width: 0; height: 0; border: 5px solid transparent; border-top: 0; border-bottom: 9px solid #a34814; }
 .mode-select { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 12px 20px; border-bottom: 1px solid #d2ddd6; }
@@ -85,13 +94,39 @@ a { color: #26574c; text-underline-offset: 3px; }
 .metrics { display: flex; gap: 20px; flex-wrap: wrap; min-height: 2.75rem; font-variant-numeric: tabular-nums; }
 .metrics dt { font-size: .78rem; color: #465c50; }
 .metrics dd { display: block; margin-top: 4px; }
-.lesson { border-top: 1px solid #d2ddd6; padding: 16px 22px; line-height: 1.6; }
-.lesson summary { cursor: pointer; font-weight: 650; }
-.lesson h2 { background: transparent; padding: 12px 0 0; font-size: 1rem; }
+.playback { margin-top: 14px; padding-top: 12px; border-top: 1px solid #d2ddd6; }
+.playback-caption, .playback-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: .83rem; }
+.playback-caption { justify-content: space-between; font-weight: 600; }
+.playback-caption output { font-variant-numeric: tabular-nums; }
+.playback-buttons button, .playback-buttons select { padding: 6px 9px; font: inherit; }
+.playback-buttons select { background: white; border: 1px solid #a7bab0; border-radius: 5px; }
+.playback small { display: block; margin-top: 8px; color: #465c50; }
+.timeline { position: relative; height: 28px; margin: 2px 0 5px; }
+.timeline-track { position: absolute; inset: 11px 8px; background: repeating-linear-gradient(120deg,#c5cdc8 0 3px,#edf0ed 3px 6px); overflow: hidden; border-radius: 4px; }
+.timeline-track i { position: absolute; height: 100%; background: #138065; }
+.timeline input { appearance: none; position: relative; width: 100%; height: 100%; margin: 0; background: transparent; cursor: pointer; }
+.timeline input:disabled { cursor: default; }
+.timeline input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #173e39; border: 2px solid white; box-shadow: 0 0 0 1px #57786c; }
+.timeline input::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #173e39; border: 2px solid white; }
+.lesson { border-bottom: 1px solid #d2ddd6; padding: 16px 20px; line-height: 1.55; font-size: .92rem; }
+.lesson h3 { margin: 0 0 8px; }
+.lesson-tabs { display: flex; flex-wrap: wrap; gap: 4px; border-bottom: 1px solid #d2ddd6; }
+.lesson-tabs button { padding: 6px 8px; color: #42574d; background: transparent; border-radius: 4px 4px 0 0; font-size: .85rem; }
+.lesson-tabs button[aria-selected=true] { color: #174e40; background: #e9f3ec; box-shadow: inset 0 -2px #20795e; }
+.lesson [role=tabpanel] { min-width: 0; }
+.lesson .katex-display { overflow-x: auto; overflow-y: hidden; padding: 3px 0; }
+.math-link { padding: 1px 5px; background: white; border: 1px solid currentColor; border-radius: 4px; }
+.math-link:hover, .math-link[aria-pressed=true] { background: #f3f5f1; box-shadow: inset 0 -2px currentColor; }
+.code-lines { padding-left: 24px; }
+.code-lines li { padding: 5px 8px; border-left: 3px solid transparent; }
+.code-lines li[aria-current=step] { background: #e8f3eb; border-left-color: #20795e; }
+.code-lines small { display: block; font-weight: 650; color: #205a47; }
 .environment-heading { padding: 0; margin: 44px 0 0; background: transparent; font-size: 1.6rem; }
 @media (max-width: 660px) {
-  .workbench { grid-template-columns: 1fr; }
-  .controls { border-right: 0; border-bottom: 1px solid #d2ddd6; }
+  .workbench { display: flex; flex-direction: column; }
+  .lesson-sidebar { display: contents; }
+  .controls { border-bottom: 1px solid #d2ddd6; }
+  .lesson { order: 1; border-top: 1px solid #d2ddd6; border-bottom: 0; }
 }
 :focus-visible { outline: 3px solid #428978; outline-offset: 3px; }
 @media (max-width: 580px) {
