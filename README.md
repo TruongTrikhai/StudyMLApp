@@ -35,7 +35,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\dev-local.ps1
 bash ./dev-local.sh
 ```
 
-Script cài các phụ thuộc theo lockfile và khởi động cả hai dịch vụ. Mở [Studio trên máy của bạn](http://127.0.0.1:5173/). Giữ terminal mở trong lúc sử dụng và nhấn `Ctrl+C` trong terminal đã khởi động dịch vụ để dừng. Trên Windows, nếu Studio đã chạy, script sẽ in địa chỉ của phiên hiện tại.
+Mở [Studio trên máy của bạn](http://127.0.0.1:5173/). Trên Windows, lệnh trên nhận diện frontend ở cổng 5173 và backend ở cổng 8000. Nếu một dịch vụ của Studio đã chạy, lệnh dùng lại dịch vụ đó rồi cài phụ thuộc và khởi động phần còn thiếu. Nếu cả hai đã sẵn sàng, lệnh in địa chỉ để mở. Giữ terminal đã khởi động dịch vụ mở trong lúc sử dụng. Nhấn `Ctrl+C` để dừng các dịch vụ do terminal đó khởi động.
 
 ## Thử các mô hình
 
