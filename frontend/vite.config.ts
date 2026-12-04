@@ -7,7 +7,7 @@ import rehypeKatex from 'rehype-katex'
 export default defineConfig({
   plugins: [mdx({ remarkPlugins: [remarkMath], rehypePlugins: [rehypeKatex] }), react()],
   optimizeDeps: {
-    include: ['@xyflow/react', 'three', 'three/examples/jsm/controls/OrbitControls.js', 'three/examples/jsm/lines/Line2.js',
+    include: ['@xyflow/react', 'd3-delaunay', 'three', 'three/examples/jsm/controls/OrbitControls.js', 'three/examples/jsm/lines/Line2.js',
       'three/examples/jsm/lines/LineGeometry.js', 'three/examples/jsm/lines/LineMaterial.js'],
   },
   server: {

@@ -10,15 +10,16 @@ import { plugins } from './registry'
 import type { AlgorithmPlugin, Frame, LessonProps, Metric, Preset, SceneAdapter, SceneProps, SceneProvider } from './registry'
 
 type Assets = { Lesson: ComponentType<LessonProps>; presets: Preset[] } & (
-  | { mount: SceneAdapter; Scene?: never; Provider?: never }
-  | { Scene: ComponentType<SceneProps>; Provider?: SceneProvider; mount?: never }
+  | { mount: SceneAdapter; Scene?: never; Provider?: never; Controls?: never }
+  | { Scene: ComponentType<SceneProps>; Provider?: SceneProvider; Controls?: ComponentType; mount?: never }
 )
 const states = {
   idle: 'Sẵn sàng', updating: 'Đang cập nhật', connecting: 'Đang kết nối', computing: 'Đang tính', streaming: 'Đang nhận bước',
   cancelling: 'Đang hủy', cancelled: 'Đã hủy', done: 'Hoàn thành', error: 'Có lỗi',
 }
 
-function Workbench({ plugin, assets, preset }: { plugin: AlgorithmPlugin; assets: Assets; preset: Preset }) {
+function Workbench({ plugin, assets, preset: initialPreset }: { plugin: AlgorithmPlugin; assets: Assets; preset: Preset }) {
+  const [preset, setPreset] = useState(initialPreset)
   const canvas = useRef<HTMLCanvasElement>(null)
   const scene = useRef<ReturnType<SceneAdapter> | null>(null)
   const session = useRef<LiveSession | null>(null)
@@ -77,7 +78,7 @@ function Workbench({ plugin, assets, preset }: { plugin: AlgorithmPlugin; assets
   }, [assets, preset, plugin, view, sceneRun])
 
   useLayoutEffect(() => {
-    session.current = new LiveSession(plugin.id, preset.dataset, (next, message) => {
+    session.current = new LiveSession(plugin.id, initialPreset.dataset, (next, message) => {
       if (next === 'connecting' && plugin.supportsPlayback && lastFrame.current) {
         lastFrame.current = null
         selectedTarget.current = null
@@ -93,13 +94,20 @@ function Workbench({ plugin, assets, preset }: { plugin: AlgorithmPlugin; assets
       lastFrame.current = frame
       if (scene.current) applyFrame(scene.current, frame)
       setDisplayed({ frame, finalEpoch: frame.stepId === params.epochs })
-    }, plugin.supportsPlayback ? setHistory : undefined)
+    }, plugin.supportsPlayback ? setHistory : undefined, initialPreset.seed, plugin.playbackStepMs)
     return () => {
       session.current?.close()
       session.current = null
       lastFrame.current = null
     }
-  }, [preset, plugin])
+  }, [initialPreset, plugin])
+
+  function editPreset(next: Preset) {
+    lastFrame.current = null
+    setDisplayed(null)
+    setPreset(next)
+    session.current?.replaceInputs(next.dataset, next.seed ?? 0, { ...next.params, ...draft.current })
+  }
 
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -134,6 +142,7 @@ function Workbench({ plugin, assets, preset }: { plugin: AlgorithmPlugin; assets
         <form onSubmit={start} className="controls">
           <h3>Điều khiển</h3>
           <p className="preset-name">{preset.name}</p>
+          {assets.Controls && <assets.Controls />}
           {!live && limit && <small>{preset.dataset.length} / {limit.toLocaleString('vi-VN')} điểm</small>}
           {controls.map(p => <label key={p.key}>
             <span>{p.label}<output htmlFor={'param-' + p.key}>{values[p.key]}</output></span>
@@ -159,7 +168,8 @@ function Workbench({ plugin, assets, preset }: { plugin: AlgorithmPlugin; assets
             aria-pressed={view === mode} onClick={() => setView(mode)}>{mode}</button>)}
         </div>}
         <div className="scene-stage" aria-busy={waitingForFrame}>
-          {assets.Scene ? <assets.Scene frame={displayed?.frame ?? null} preset={preset} /> :
+          {assets.Scene ? <assets.Scene frame={displayed?.frame ?? null} preset={preset}
+            playbackStepMs={plugin.playbackStepMs && plugin.playbackStepMs / history.speed} /> :
             <canvas key={view + sceneRun} ref={canvas} role="img" aria-label="Cảnh dữ liệu của thuật toán" />}
           {waitingForFrame && <span className="computing-badge">{state === 'cancelling' ? 'Đang hủy…' : 'Đang tính…'}</span>}
         </div>
@@ -176,7 +186,7 @@ function Workbench({ plugin, assets, preset }: { plugin: AlgorithmPlugin; assets
     </div>
   )
   return assets.Provider
-    ? <assets.Provider frame={displayed?.frame ?? null} preset={preset}>{content}</assets.Provider>
+    ? <assets.Provider frame={displayed?.frame ?? null} preset={preset} onEditPreset={editPreset}>{content}</assets.Provider>
     : content
 }
 
@@ -187,7 +197,7 @@ function PluginPage({ plugin }: { plugin: AlgorithmPlugin }) {
   useEffect(() => {
     let current = true
     const sceneAssets = plugin.sceneComponent
-      ? plugin.sceneComponent().then(({ default: Scene, Provider }) => ({ Scene, Provider }))
+      ? plugin.sceneComponent().then(({ default: Scene, Provider, Controls }) => ({ Scene, Provider, Controls }))
       : plugin.sceneAdapter().then(({ default: mount }) => ({ mount }))
     Promise.all([plugin.theoryLoader(), sceneAssets, plugin.presetsLoader()])
       .then(([lesson, scene, presets]) => {

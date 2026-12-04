@@ -5,8 +5,9 @@ from ..protocol import Tensor, pack_frame
 
 
 class BaseRunner:
-    def __init__(self, cancel_event: Event):
+    def __init__(self, cancel_event: Event, *, seed: int = 0):
         self.cancel_event = cancel_event
+        self.seed = seed
 
     def steps(self, dataset: list, params: dict) -> Iterator[Sequence[Tensor]]:
         raise NotImplementedError

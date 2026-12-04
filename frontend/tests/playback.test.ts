@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import { Playback, emptyPlayback } from '../src/core/playback/playback.ts'
 
 function frame(stepId: number) { return { sessionId: 1, stepId, tensors: [] } }
-function setup() {
+function setup(stepMs?: number) {
   const acks: number[] = [], requests: number[] = [], shown: number[] = []
   const view = { state: emptyPlayback }
   const player = new Playback(f => shown.push(f.stepId), state => { view.state = state },
-    step => acks.push(step), step => requests.push(step))
+    step => acks.push(step), step => requests.push(step), stepMs)
   return { player, view, acks, requests, shown }
 }
 
@@ -27,6 +27,19 @@ test('500 small steps replay locally and a final-only preview starts at its actu
   player.append(frame(40), false)
   player.finish()
   assert.deepEqual([view.state.first, view.state.latest, view.state.cursor], [40, 40, 40])
+})
+
+test('a plugin can pace its iterations at the selected playback speed', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { player, acks } = setup(600)
+  player.reset(true)
+  player.append(frame(0), false)
+  player.setSpeed(2)
+  t.mock.timers.tick(299)
+  assert.deepEqual(acks, [])
+  t.mock.timers.tick(1)
+  assert.deepEqual(acks, [0])
+  player.pause()
 })
 
 test('heavy seeks coalesce, ignore superseded replies and lock evicted steps', () => {

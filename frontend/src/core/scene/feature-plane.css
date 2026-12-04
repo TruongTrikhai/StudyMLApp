@@ -1,0 +1,4 @@
+.plane-ticks { fill: #42594e; font-size: 12px; font-variant-numeric: tabular-nums; }
+.plane-ticks line { stroke: #789187; }
+.plane-ticks .plane-grid { stroke: #dce7df; }
+.plane-axis-label { fill: #23463b; font-size: 14px; font-weight: 650; }

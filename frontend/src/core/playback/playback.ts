@@ -29,14 +29,16 @@ export class Playback {
   private publish: (state: PlaybackState) => void
   private ack: (step: number) => void
   private fetchStep: (step: number) => void
+  private stepMs: number
   constructor(
     show: (frame: Frame) => void, publish: (state: PlaybackState) => void,
-    ack: (step: number) => void, fetchStep: (step: number) => void,
+    ack: (step: number) => void, fetchStep: (step: number) => void, stepMs = 120,
   ) {
     this.show = show
     this.publish = publish
     this.ack = ack
     this.fetchStep = fetchStep
+    this.stepMs = stepMs
   }
 
   reset(playing = false) {
@@ -195,7 +197,7 @@ export class Playback {
       if (next) this.select(Math.max(cursor + 1, next[0]))
       else if (this.state.ended) this.pause()
       else this.release()
-    }, 120 / this.state.speed)
+    }, this.stepMs / this.state.speed)
   }
 
   finish() {

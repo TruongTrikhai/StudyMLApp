@@ -26,10 +26,12 @@ export class LiveSession {
     private onState: (state: RunState, message?: string) => void,
     private onFrame: (frame: Frame, params: Params) => void,
     onPlayback?: (state: PlaybackState) => void,
+    private seed = 0,
+    playbackStepMs?: number,
   ) {
     if (onPlayback) this.playback = new Playback(frame => onFrame(frame, this.params), onPlayback,
       step => this.control('ACK', { last_step_id: step }),
-      step => this.control('GET_SNAPSHOT', { step_id: step }))
+      step => this.control('GET_SNAPSHOT', { step_id: step }), playbackStepMs)
   }
 
   private control(type: string, fields: Record<string, number>) {
@@ -66,7 +68,7 @@ export class LiveSession {
       this.timer = undefined
       socket.send(JSON.stringify({
         type: 'START', algo_id: this.pluginId, session_id: this.id,
-        dataset: this.dataset, params: this.params, seed: 0,
+        dataset: this.dataset, params: this.params, seed: this.seed,
       }))
     }
     socket.onmessage = event => {
@@ -136,6 +138,13 @@ export class LiveSession {
     this.timer = setTimeout(() => {
       this.commit(this.params)
     }, 80)
+  }
+
+  replaceInputs(dataset: number[][], seed: number, params: Params) {
+    this.close()
+    this.dataset = dataset
+    this.seed = seed
+    this.update(params)
   }
 
   commit(params: Params) {

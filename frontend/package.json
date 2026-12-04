@@ -7,10 +7,11 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "node --experimental-strip-types --test tests/protocol.test.ts tests/svm-field.test.ts tests/playback.test.ts tests/cart-tree.test.ts",
-    "test:e2e": "node --test tests/studio.e2e.mjs"
+    "test:e2e": "node --experimental-strip-types --test tests/studio.e2e.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^13.0.3",
+    "d3-delaunay": "^6.0.6",
     "katex": "^0.16.47",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
@@ -18,6 +19,7 @@
   },
   "devDependencies": {
     "@mdx-js/rollup": "^3.1.1",
+    "@types/d3-delaunay": "^6.0.4",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@types/three": "0.180.0",

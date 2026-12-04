@@ -9,6 +9,7 @@ export interface Preset {
   name: string
   dataset: number[][]
   camera: 'fit'
+  seed?: number
   params?: Record<string, string | number>
   hyperparameters?: Hyperparameter[]
   maxDatasetPoints?: number
@@ -16,7 +17,7 @@ export interface Preset {
 }
 export type Metric = { label: string; value: string }
 export interface LessonProps { preset: Preset; step: number | null; finalEpoch: boolean }
-export interface SceneProps { frame: Frame | null; preset: Preset }
+export interface SceneProps { frame: Frame | null; preset: Preset; playbackStepMs?: number; onEditPreset?: (preset: Preset) => void }
 export type SceneProvider = ComponentType<PropsWithChildren<SceneProps>>
 export type SceneAdapter = (canvas: HTMLCanvasElement, preset: Preset) => {
   apply(frame: Frame): Metric[]
@@ -39,6 +40,7 @@ interface AlgorithmMetadata {
   estimatedComputeNote?: string
   supportsEpochStreaming: boolean
   supportsPlayback: boolean
+  playbackStepMs?: number
   hyperparameters: Hyperparameter[]
   theoryLoader: () => Promise<{ default: ComponentType<LessonProps> }>
   presetsLoader: () => Promise<{ default: Preset[] }>
@@ -47,7 +49,7 @@ interface AlgorithmMetadata {
 type CanvasLoader = () => Promise<{ default: SceneAdapter }>
 export type AlgorithmPlugin = AlgorithmMetadata & (
   | { sceneAdapter: CanvasLoader; scene3D?: CanvasLoader; sceneComponent?: never }
-  | { sceneComponent: () => Promise<{ default: ComponentType<SceneProps>; Provider?: SceneProvider }>; sceneAdapter?: never; scene3D?: never }
+  | { sceneComponent: () => Promise<{ default: ComponentType<SceneProps>; Provider?: SceneProvider; Controls?: ComponentType }>; sceneAdapter?: never; scene3D?: never }
 )
 
 const metadata = import.meta.glob<AlgorithmPlugin>('../plugins/*/index.ts', { eager: true, import: 'default' })

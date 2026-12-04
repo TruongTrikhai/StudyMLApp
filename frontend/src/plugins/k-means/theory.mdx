@@ -1,0 +1,48 @@
+import { LessonSection } from '../../core/lesson/LessonPanel'
+import { PhaseControls, PhaseFormula, PhaseNumbers, PhaseCode } from './KMeansLesson'
+
+<LessonSection tab="intuition">
+
+K là số cụm. Seed quyết định những điểm được chọn làm tâm ban đầu. Giữ nguyên K và bộ điểm rồi đổi seed để so sánh hai cách khởi tạo. Bấm hoặc kéo trên hình để thêm điểm và xem các tâm thay đổi.
+
+Mỗi vùng Voronoi chứa các vị trí gần tâm cùng màu nhất. Trong thẻ **Toán học**, chọn **Gán cụm** để xem khoảng cách từ một điểm đến tâm. Từ vòng 1, chọn **Cập nhật tâm** để xem nhóm điểm của vòng trước đã tạo ra tâm mới.
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+<PhaseControls />
+
+<PhaseFormula phase="assign">
+
+Với điểm $p=(x,y)$ và tâm $\mu_j=(a_j,b_j)$, thuật toán chọn cụm có khoảng cách Euclid nhỏ nhất. Có thể so sánh trực tiếp các bình phương khoảng cách. Nếu bằng nhau, chọn cụm có chỉ số nhỏ nhất.
+
+$$
+d_j^2=(x-a_j)^2+(y-b_j)^2,\qquad c=\arg\min_j d_j^2
+$$
+
+SSE là tổng các $d_c^2$ của mọi điểm sau khi gán cụm.
+
+</PhaseFormula>
+
+<PhaseFormula phase="update">
+
+Lấy trung bình theo từng tọa độ của nhóm $S_j$ ở vòng trước. Tâm mới là vị trí làm nhỏ nhất tổng bình phương khoảng cách đến các điểm của nhóm. Cụm rỗng giữ nguyên tâm.
+
+$$
+\mu_j^{(t)}=\frac{1}{|S_j^{(t-1)}|}\sum_{p_i\in S_j^{(t-1)}}p_i
+$$
+
+</PhaseFormula>
+
+<PhaseNumbers />
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+<PhaseControls />
+<PhaseCode />
+<PhaseNumbers />
+
+</LessonSection>

@@ -26,6 +26,7 @@ class Start(BaseModel):
     algo_id: Annotated[str, Field(pattern=r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")]
     dataset: list
     params: dict = Field(default_factory=dict)
+    seed: Annotated[int, Field(strict=True, ge=0, le=0xFFFFFFFF)] = 0
 
     @model_validator(mode="after")
     def validate_sample(self):
@@ -166,7 +167,7 @@ class SessionManager:
             if not self.use_tensors:
                 raise ValueError("Plugin cần kết nối WebSocket mlviz.v2.")
             runner_type = await asyncio.to_thread(load_runner, command.algo_id)
-            runner = runner_type(self.stop)
+            runner = runner_type(self.stop, seed=command.seed)
             frames = runner.frame_steps(command.session_id, command.dataset, command.params, final_only=revision > 0)
             try:
                 while not self.stop.is_set():

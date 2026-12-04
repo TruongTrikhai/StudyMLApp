@@ -47,6 +47,7 @@ Chọn một thuật toán trong danh mục, chọn chế độ rồi bấm **Ch
 | Logistic Regression | Xem xác suất thuộc lớp 1 bên cạnh từng điểm. Kéo **Ngưỡng phân lớp** và quan sát đường biên cùng số điểm được phân lớp đúng. |
 | Support Vector Machine (SVM) | So sánh kernel tuyến tính và RBF trên cùng bộ điểm hai vầng trăng. Vòng bao đánh dấu vectơ hỗ trợ. Thả slider **Gamma (γ)** ở chế độ RBF để tính lại biên và hai lề. Chọn **3D** để xoay mặt điểm quyết định bằng chuột. |
 | Decision Tree (CART) | Theo các nhánh **Đúng** và **Sai** để đọc lớp dự đoán ở lá. Trên bộ 12 điểm, chọn **Nút 2** để xem điều kiện `x₂ ≤ 1` và 6 mẫu đi qua. Chọn **Lá 4** để xem dự đoán lớp 2 và 2 mẫu đi tới lá. |
+| K-Means | Đổi **Số cụm (K)**, nhập **Seed khởi tạo** hoặc kéo trên hình để thêm điểm. Mở **Toán học** hay **Giả mã** để xem cách mô hình gán điểm và tính tâm mới. |
 
 Trong **Decision Tree (CART)**, chọn **12 điểm · 3 lớp** rồi giảm **Độ sâu tối đa** từ 2 xuống 1. Vùng phía trên bên phải nhập vào vùng dự đoán lớp 1. Hai chấm lớp 2 vẫn giữ màu theo nhãn thật, nên số điểm đúng giảm từ 12/12 xuống 10/12. Bấm **3D** trong **Vùng quyết định** rồi kéo để xoay và xem phạm vi của từng mặt cắt.
 
@@ -88,6 +89,24 @@ Bài nghiệm thu chạy hai chế độ hồi quy và hai kernel SVM, chuyển 
 Bài nghiệm thu CART kiểm tra điều kiện chia, nhãn lá và số mẫu tại từng nút. Khi đổi độ sâu, bài thử đối chiếu vùng màu tại vị trí cả 12 điểm với dự đoán mong đợi và kiểm tra cả hai góc nhìn.
 
 Bộ kiểm thử frontend gọi Python để tạo gói tensor và kiểm tra TypeScript giải mã đúng giá trị. Để thêm khung thuật toán mới, chạy `pnpm new-plugin ten-thuat-toan --engine=spatial-manifold`. CLI tạo metadata, bài học MDX, adapter vẽ, bộ dữ liệu mẫu và Python runner. Registry tự nhận plugin mới.
+
+### Đối chiếu một vòng K-Means
+
+Studio bắt đầu với 6 điểm, K = 2 và seed 35. K nhận giá trị từ 1 đến số điểm hiện có. Seed là số nguyên từ 0 đến 4.294.967.295. Bấm trên hình để thêm một điểm, hoặc kéo rồi thả để thêm một nét gồm nhiều điểm. Có thể dùng Tab để chọn vùng vẽ, di chuyển bằng phím mũi tên và nhấn Enter để thêm điểm. Studio tự chạy lại với bộ dữ liệu mới và nhận tối đa 5.000 điểm. **Chạy lại từ bước 0** giữ nguyên dữ liệu, K và seed đang chọn.
+
+Bấm **Chạy lại từ bước 0**, chọn tốc độ **0,5×** rồi bấm **Tiến 1 bước**. Khi hai tâm di chuyển, nền Voronoi cho biết tâm gần nhất tại mỗi vị trí. Điểm `(3, 0)` đổi từ màu của C1 sang màu của C0 khi ranh giới đi qua nó. Ở vòng 1, biên là đường thẳng đứng `x = 4,5`, nằm giữa hai tâm `(0, 0)` và `(9, 0)`. Bảng dưới hình ghi kết quả của vòng đã chọn.
+
+Bấm **Lùi 1 bước** để xem chuyển động ngược. Sau khi chạy hết, có thể kéo **Lịch sử bước học** về 0 để khôi phục đồng thời vị trí hai tâm, màu của sáu điểm và vùng Voronoi ban đầu.
+
+Với bộ mặc định, ở bước khởi tạo tâm cụm 0 là `(0, -1)` và tâm cụm 1 là `(3, 0)`. Hai điểm đầu thuộc cụm 0, bốn điểm còn lại thuộc cụm 1. Ở vòng 1, mở **Toán học** và xét điểm số 3. Chọn **Cập nhật tâm** để thấy bốn điểm từng thuộc C1 cho tâm mới `(36/4, 0/4) = (9, 0)`. Chọn **Gán cụm** để thấy điểm `(3, 0)` cách tâm C0 mới `(0, 0)` đúng 3 đơn vị, với bình phương khoảng cách bằng 9. Chuyển sang **Giả mã** để thấy dòng tương ứng. Tổng SSE của cả sáu điểm ở vòng này là `1 + 1 + 9 + 0 + 13 + 13 = 37`.
+
+| Bước | Tâm cụm 0 | Tâm cụm 1 | Nhãn theo thứ tự điểm | SSE |
+| --- | --- | --- | --- | ---: |
+| Khởi tạo | (0, -1) | (3, 0) | 0, 0, 1, 1, 1, 1 | 210 |
+| Vòng 1 | (0, 0) | (9, 0) | 0, 0, 0, 1, 1, 1 | 37 |
+| Vòng 2 | (1, 0) | (11, 0) | 0, 0, 0, 1, 1, 1 | 22 |
+
+Mỗi bước gửi tâm `f32[K,2]` trong tensor 1, nhãn cụm đánh số từ 0 theo thứ tự đầu vào `f32[N]` trong tensor 2 và SSE `f32[1]` trong tensor 3. Bài học gửi thêm `params.trace = "assignments"` để nhận tensor 4 từ vòng 1. Tensor này chứa nhãn của vòng trước, dùng để tính các tâm hiện tại. Runner dừng khi nhãn giữ nguyên sau một vòng hoặc đạt `max_iter`. [Lệnh START với bộ 6 điểm và seed cố định](./tests/fixtures/k-means-2d.json)
 
 ### Kiểm tra cây phân loại CART
 

@@ -45,9 +45,6 @@
 .cart-split-line { stroke: #42695f; stroke-width: 1.6; }
 .cart-training-point { stroke: white; stroke-width: 1.4; }
 .cart-region-label { fill: #213c36; font-size: 12px; font-weight: 600; paint-order: stroke; stroke: #f7faf5; stroke-width: 2px; }
-.cart-ticks { fill: #42594e; font-size: 12px; font-variant-numeric: tabular-nums; }
-.cart-ticks line { stroke: #789187; }
-.cart-axis-label { fill: #23463b; font-size: 14px; font-weight: 650; }
 .cart-regions figcaption { display: grid; gap: 5px; margin-top: 12px; color: #38534b; font-size: .82rem; }
 .cart-regions figcaption strong { color: #173e39; }
 .cart-class-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; }

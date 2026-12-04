@@ -1,26 +1,17 @@
 import { lazy, Suspense, useState } from 'react'
+import { featurePlane, PlaneAxes } from '../../core/scene/FeaturePlane'
 import type { DecisionMap } from './regions'
 import { useCart } from './CartContext'
 
 const RegionSpace = lazy(() => import('./RegionSpace'))
-const format = new Intl.NumberFormat('vi-VN', { maximumSignificantDigits: 3 })
-
-function ticks(low: number, high: number) {
-  const target = (high - low) / 4
-  const power = 10 ** Math.floor(Math.log10(target))
-  const step = ([1, 2, 5, 10].find(n => n * power >= target) ?? 10) * power
-  const start = Math.ceil(low / step), end = Math.floor(high / step)
-  return Array.from({ length: end - start + 1 }, (_, i) => (start + i) * step)
-}
 
 function RegionPlot({ map }: { map: DecisionMap }) {
   const { bounds, regions, splits, points, colors } = map
   const { selected, pointIndex, selectPoint } = useCart()
   const box = selected && map.nodeBounds[selected.id]
-  const left = 35, right = 335, top = 20, bottom = 230
-  const px = (v: number) => left + (v - bounds.xmin) / (bounds.xmax - bounds.xmin) * (right - left)
-  const py = (v: number) => bottom - (v - bounds.ymin) / (bounds.ymax - bounds.ymin) * (bottom - top)
-  return <svg className="cart-region-plot" viewBox="0 0 352 264" role="group" aria-label="Vùng quyết định CART trên mặt phẳng x₁, x₂">
+  const plane = featurePlane(bounds)
+  const { left, right, top, bottom, px, py } = plane
+  return <svg className="cart-region-plot" viewBox={plane.viewBox} role="group" aria-label="Vùng quyết định CART trên mặt phẳng x₁, x₂">
     {regions.map(region => <rect key={region.leaf} className="cart-region" data-leaf={region.leaf} data-label={region.label}
       x={px(region.xmin)} y={py(region.ymax)} width={px(region.xmax) - px(region.xmin)} height={py(region.ymin) - py(region.ymax)}
       fill={colors.get(region.label)!.fill}>
@@ -44,15 +35,7 @@ function RegionPlot({ map }: { map: DecisionMap }) {
     </g>)}
     {regions.filter(r => px(r.xmax) - px(r.xmin) >= 70 && py(r.ymin) - py(r.ymax) >= 35).map(r =>
       <text key={r.leaf} x={px(r.xmin) + 5} y={py(r.ymax) + 13} className="cart-region-label">Lá {r.leaf} · lớp {r.label}</text>)}
-    <g className="cart-ticks">
-      {ticks(bounds.xmin, bounds.xmax).map(t => <g key={t}>
-        <line x1={px(t)} x2={px(t)} y1={bottom} y2={bottom+4} /><text x={px(t)} y={bottom+16} textAnchor="middle">{format.format(t)}</text>
-      </g>)}
-      {ticks(bounds.ymin, bounds.ymax).map(t => <g key={t}>
-        <line x1={left-4} x2={left} y1={py(t)} y2={py(t)} /><text x={left-7} y={py(t)+4} textAnchor="end">{format.format(t)}</text>
-      </g>)}
-    </g>
-    <g className="cart-axis-label"><text x={right} y={bottom+25}>x₁</text><text x={left-17} y={top-7}>x₂</text></g>
+    <PlaneAxes plane={plane} />
   </svg>
 }
 
