@@ -51,6 +51,8 @@ a { color: #26574c; text-underline-offset: 3px; }
 .sample-session { margin-top: 20px; }
 .sample-body { padding: 0 clamp(16px, 3.5vw, 32px); }
 .sample-body p { color: #4c6363; line-height: 1.55; }
+.torch-layers { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.torch-layers th, .torch-layers td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #d2ddd6; }
 .run-status { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; }
 .run-status small { color: #526667; }
 .secondary { color: #173e39; background: #e8f0eb; }

@@ -39,6 +39,12 @@ Mở [Studio trên máy của bạn](http://127.0.0.1:5173/). Trên Windows, l�
 
 ## Thử các mô hình
 
+Để kiểm tra PyTorch, mở **Môi trường cục bộ → Thiết bị và lớp PyTorch** và bấm **Kiểm tra PyTorch**. Studio chạy hai điểm `(2, 1)` và `(−1, 3)` qua một mạng nhỏ. Kết quả hiển thị phiên bản PyTorch, thiết bị của tensor đầu ra và ba lớp theo thứ tự thực thi. Mỗi lớp được gọi một lần. Kích thước lần lượt là `2 × 3` (hidden), `2 × 3` (relu) và `2 × 1` (output).
+
+Runner tự chọn CUDA khi PyTorch dùng được GPU NVIDIA, tiếp đến MPS trên máy Mac hỗ trợ Metal, rồi CPU. Lệnh `node --run setup` ở trên đã bao gồm PyTorch. Trên Windows x64 và Linux x86-64, lần cài đầu tải bản CUDA 12.8 dung lượng vài GB. [Hướng dẫn PyTorch với uv](https://docs.astral.sh/uv/guides/integration/pytorch/)
+
+Trên Mac Intel, lệnh cài chọn PyTorch 2.2.2 và NumPy 1.26. Trên Mac dùng Apple Silicon, bản PyTorch trong tệp khóa yêu cầu macOS 14 trở lên.
+
 Chọn một thuật toán trong danh mục, chọn chế độ rồi bấm **Chạy mô hình**.
 
 | Chế độ | Có thể thử gì? |
@@ -90,6 +96,26 @@ Bài nghiệm thu chạy hai chế độ hồi quy và hai kernel SVM, chuyển 
 Bài nghiệm thu CART kiểm tra điều kiện chia, nhãn lá và số mẫu tại từng nút. Khi đổi độ sâu, bài thử đối chiếu vùng màu tại vị trí cả 12 điểm với dự đoán mong đợi và kiểm tra cả hai góc nhìn.
 
 Bộ kiểm thử frontend gọi Python để tạo gói tensor và kiểm tra TypeScript giải mã đúng giá trị. Để thêm khung thuật toán mới, chạy `pnpm new-plugin ten-thuat-toan --engine=spatial-manifold`. CLI tạo metadata, bài học MDX, adapter vẽ, bộ dữ liệu mẫu và Python runner. Registry tự nhận plugin mới.
+
+### Nghiệm thu 5 mục Engine 1
+
+Khi Studio đang chạy và Chromium đã được cài, mở terminal ở thư mục gốc và chạy bộ nghiệm thu riêng cho Engine 1.
+
+```shell
+pnpm --filter studio-frontend test:engine1
+```
+
+Bài thử mở một tab Studio, lần lượt chọn năm mục trong danh mục và chạy cả hai chế độ của mục hồi quy. Bạn có thể làm lại các thao tác sau trên giao diện.
+
+| Mục | Thao tác trên cảnh và bài học | Kết quả đối chiếu |
+| --- | --- | --- |
+| Linear / Logistic Regression | Với Linear, chọn **Toán học → Độ dốc w** để hiện tam giác độ dốc. Với Logistic, mở **Giả mã** rồi kéo lịch sử về bước 0. | Linear ở bước 40 có w = 2 và b = 1. Logistic từ 10/10 điểm đúng về 5/10 khi mọi xác suất bằng 0,5. Dòng khởi tạo sáng lên và log loss là 0,6931. |
+| SVM | Chọn bộ **SVM RBF · hai vầng trăng**, chuyển sang **3D**, rồi bấm công thức **f = 0** trong **Toán học**. Mở **Giả mã** để xem bước vẽ biên và hai lề. | Phân lớp đúng 36/36 điểm. Cảnh 3D làm nổi đường biên đã chọn. |
+| CART | Trên bộ 12 điểm mặc định, bấm điểm (3; 2) rồi mở **Giả mã**. | Đường đi là nút 0 → nút 2 → lá 4. Dòng trả về lớp 2 sáng lên. |
+| K-Means | Giữ K = 2 và seed 35. Từ vòng cuối, lùi về vòng 1 rồi chọn **Giả mã → Cập nhật tâm**. | SSE ở vòng 2 là 22, ở vòng 1 là 37. Cảnh khoanh bốn điểm đã dùng để tính tâm C1. |
+| PCA | Chọn bộ **Phân tán theo ba hướng**, chiếu điểm 1 đến 100%, rồi chọn **Giả mã → Tỷ lệ phương sai**. | Điểm (−28; −1; −7) đến (−18; −6; −17), cách mặt phẳng 0. PC1 và PC2 giữ 51,2% + 28,8% = 80% phương sai. |
+
+Một ca riêng chạy lại PCA và kiểm tra cảnh, số liệu cùng dòng giả mã của phiên cũ đã được dọn trước khi kết quả mới xuất hiện.
 
 ### Đối chiếu một vòng K-Means
 

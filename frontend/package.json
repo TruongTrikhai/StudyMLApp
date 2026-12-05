@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "node --experimental-strip-types --test tests/protocol.test.ts tests/svm-field.test.ts tests/playback.test.ts tests/cart-tree.test.ts tests/pca-space.test.ts",
-    "test:e2e": "node --experimental-strip-types --test tests/studio.e2e.mjs"
+    "test:e2e": "node --experimental-strip-types --test tests/studio.e2e.mjs",
+    "test:engine1": "node --experimental-strip-types --test --test-name-pattern=\"Engine 1\" tests/studio.e2e.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^13.0.3",

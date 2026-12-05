@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { SampleSession } from './SampleSession'
+import { TorchProbe } from './TorchProbe'
 import { PluginStudio } from './PluginStudio'
 import './studio.css'
 
@@ -80,6 +81,7 @@ function Studio() {
           </footer>
         </section>
         <SampleSession />
+        <TorchProbe />
       </main>
     </>
   )

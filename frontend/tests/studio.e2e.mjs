@@ -27,6 +27,137 @@ const activeLine = page => page.locator('.code-lines [aria-current="step"]')
 const finished = page => page.locator('.work-status').filter({ hasText: 'Hoàn thành' }).waitFor()
 const metric = (page, label) => page.locator('.metrics > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd').innerText()
 
+test('PyTorch reports the executing device and one activation per layer on each run', async t => {
+  const page = await studio(t)
+  const probe = page.getByRole('region', { name: 'Thiết bị và lớp PyTorch' })
+  const rows = probe.locator('tbody tr')
+  for (let run = 0; run < 2; run++) {
+    await button(probe, 'Kiểm tra PyTorch').click()
+    const status = probe.getByRole('status')
+    await status.filter({ hasNotText: 'Đang chạy mạng mẫu…' }).waitFor({ timeout: 60000 })
+    assert.equal(await status.innerText(), 'Đã chạy xong một lượt.')
+    assert.match(await probe.innerText(), /PyTorch \d+\.\d+\S* · Thiết bị (?:cuda:\d+|mps(?::\d+)?|cpu)\b/)
+    assert.match(await probe.innerText(), /Đầu vào 2 × 2/)
+    assert.deepEqual(await rows.allInnerTexts(), [
+      'hidden\tLinear\t2 × 3\t1', 'relu\tReLU\t2 × 3\t1', 'output\tLinear\t2 × 1\t1',
+    ])
+  }
+})
+
+test('Engine 1: run all five catalog entries in one Studio tab', async t => {
+  const page = await studio(t)
+  const catalog = page.locator('.studio-heading select')
+  const mode = page.locator('.mode-select select')
+  const tab = name => page.getByRole('tab', { name, exact: true }).click()
+  const run = async () => {
+    await page.locator('.work-status').filter({ hasText: 'Sẵn sàng' }).waitFor()
+    assert.equal(await page.locator('.metrics dd').count(), 0)
+    await button(page, 'Chạy mô hình').click()
+    await finished(page)
+  }
+
+  await catalog.selectOption('linear-regression')
+  await page.locator('.playback select').selectOption('4')
+  await run()
+  assert.equal(await metric(page, 'Độ dốc w'), '2.00000')
+  assert.equal(await metric(page, 'Hệ số chặn b'), '1.00000')
+  await tab('Toán học')
+  const linearPlot = page.getByRole('img', { name: /đường hồi quy/ })
+  const fittedLine = await linearPlot.screenshot()
+  await button(page, 'Độ dốc w').click()
+  assert.ok(!fittedLine.equals(await linearPlot.screenshot()), 'slope triangle is drawn on the fitted line')
+  await tab('Giả mã')
+  assert.match(await activeLine(page).innerText(), /cập nhật cuối.*Bước 40/s)
+
+  await mode.selectOption('1')
+  await page.locator('.playback select').selectOption('4')
+  await run()
+  assert.equal(await metric(page, 'Phân lớp đúng'), '10/10')
+  const logisticPlot = page.getByRole('img', { name: /Dữ liệu hai lớp/ })
+  const fittedBoundary = await logisticPlot.screenshot()
+  await tab('Giả mã')
+  await page.getByRole('slider', { name: 'Lịch sử bước học' }).press('Home')
+  await activeLine(page).filter({ hasText: 'Bước 0' }).waitFor()
+  assert.match(await activeLine(page).innerText(), /bằng 0.*log loss/)
+  assert.equal(await metric(page, 'Log loss'), Math.log(2).toFixed(4))
+  assert.equal(await metric(page, 'Phân lớp đúng'), '5/10')
+  assert.ok(!fittedBoundary.equals(await logisticPlot.screenshot()), 'rewinding restores the initial probability plot')
+
+  await catalog.selectOption('svm')
+  await mode.selectOption({ label: 'SVM RBF · hai vầng trăng' })
+  await run()
+  assert.equal(await metric(page, 'Phân lớp đúng'), '36/36')
+  await button(page, '3D').click()
+  const surface = page.getByRole('img', { name: /Mặt điểm quyết định SVM/ })
+  await tab('Toán học')
+  const beforeFocus = await surface.screenshot()
+  await button(page, 'Biên quyết định f bằng 0').click()
+  assert.ok(!beforeFocus.equals(await surface.screenshot()), '3D surface focuses the selected contour')
+  await tab('Giả mã')
+  assert.match(await activeLine(page).innerText(), /Vẽ biên và hai lề/)
+
+  await catalog.selectOption('cart')
+  await run()
+  await button(page, 'Điểm (3, 2), lớp 2').click()
+  const route = page.getByRole('group', { name: 'Đường đi của điểm' })
+  assert.deepEqual(await route.getByRole('button').allTextContents(), ['Nút gốc 0', 'Nút 2', 'Lá 4'])
+  await tab('Giả mã')
+  assert.match(await activeLine(page).innerText(), /trả về.*lớp 2/)
+
+  await catalog.selectOption('k-means')
+  await run()
+  const log = page.getByRole('region', { name: 'Nhật ký K-Means' })
+  assert.equal(await log.locator('dd').innerText(), '22')
+  await page.getByRole('slider', { name: 'Lịch sử bước học' }).press('ArrowLeft')
+  await log.getByRole('heading', { name: 'Vòng 1' }).waitFor()
+  assert.equal(await log.locator('dd').innerText(), '37')
+  await tab('Giả mã')
+  await button(page, 'Cập nhật tâm').click()
+  await log.locator('.kmeans-plot svg[aria-busy="false"]').waitFor()
+  assert.equal(await log.locator('.kmeans-update-group circle').count(), 4)
+  assert.match(await activeLine(page).innerText(), /Tính trung bình/)
+
+  await catalog.selectOption('pca')
+  await mode.selectOption({ label: '8 điểm 3D · Phân tán theo ba hướng' })
+  await run()
+  const plot = page.getByRole('figure', { name: 'Phép chiếu PCA' })
+  await plot.getByRole('slider', { name: 'Tiến độ chiếu' }).press('End')
+  assert.deepEqual(await plot.locator('dd').allTextContents(),
+    ['(-28; -1; -7)', '(-18; -6; -17)', '(-18; -6; -17)', '0'])
+  await tab('Giả mã')
+  await button(page, 'Tỷ lệ phương sai').click()
+  assert.match(await activeLine(page).innerText(), /Chia λ₁ \+ λ₂/)
+  assert.match(await page.locator('.pca-substitution').innerText(), /51,2% \+ 28,8% = 80%/)
+  assert.equal(await page.getByRole('alert').count(), 0)
+})
+
+test('Engine 1: a new PCA run clears the previous result and lesson while waiting for its frame', async t => {
+  const page = await studio(t)
+  await page.locator('.studio-heading select').selectOption('pca')
+  await button(page, 'Chạy mô hình').click()
+  await finished(page)
+  await page.getByRole('tab', { name: 'Giả mã' }).click()
+  await activeLine(page).waitFor()
+  await page.locator('.workbench').evaluate(root => {
+    const observer = new MutationObserver(() => {
+      if (root.querySelector('.scene-stage').getAttribute('aria-busy') !== 'true') return
+      observer.disconnect()
+      window.pendingPcaRun = {
+        hasOldPlot: !!root.querySelector('.pca-figure'),
+        hasActiveLine: !!root.querySelector('.code-lines [aria-current="step"]'),
+        hasOldNumbers: !!root.querySelector('.pca-substitution'),
+      }
+    })
+    observer.observe(root, { subtree: true, attributes: true, childList: true })
+  })
+  await button(page, 'Chạy mô hình').click()
+  const pending = await page.waitForFunction(() => window.pendingPcaRun)
+  assert.deepEqual(await pending.jsonValue(), { hasOldPlot: false, hasActiveLine: false, hasOldNumbers: false })
+  await finished(page)
+  await activeLine(page).waitFor()
+  await page.getByRole('figure', { name: 'Phép chiếu PCA' }).waitFor()
+})
+
 test('PCA shows sample variance and signed coordinates in the displayed basis', async t => {
   const { dataset } = JSON.parse(readFileSync(new URL('../../tests/fixtures/pca-3d.json', import.meta.url), 'utf8'))
   const page = await studio(t)
