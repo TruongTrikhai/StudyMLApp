@@ -5,12 +5,12 @@ import type { Preset } from '../../registry'
 function preset(name: string, { dataset, params }: Pick<typeof sample, 'dataset' | 'params'>): Preset {
   return {
     name, dataset, camera: 'fit',
-    hyperparameters: [{ key: 'max_depth', label: 'Độ sâu tối đa', min: 1, max: params.max_depth, step: 1, initial: params.max_depth }],
+    hyperparameters: [{ key: 'max_depth', label: 'Maximum depth', min: 1, max: params.max_depth, step: 1, initial: params.max_depth }],
   }
 }
 
 export default [
-  preset('12 điểm · 3 lớp', sample),
-  preset('16 điểm · Nhiều lần chia', examples.multiSplit),
-  preset('6 điểm · Một lớp', examples.singleClass),
+  preset('12 points · 3 classes', sample),
+  preset('16 points · Multiple splits', examples.multiSplit),
+  preset('6 points · One class', examples.singleClass),
 ]

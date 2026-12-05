@@ -9,15 +9,15 @@ for (let i = 0; i < 18; i++) {
 }
 
 const common: Preset = {
-  name: 'Hai vầng trăng', dataset, camera: 'fit',
+  name: 'Two moons', dataset, camera: 'fit',
   legend: [
-    { mark: 'class-zero', label: 'Lớp 0' }, { mark: 'class-one', label: 'Lớp 1' },
-    { mark: 'support', label: 'Vectơ hỗ trợ' }, { mark: 'line', label: 'Biên f = 0' },
-    { mark: 'dashed', label: 'Lề f = ±1' },
+    { mark: 'class-zero', label: 'Class 0' }, { mark: 'class-one', label: 'Class 1' },
+    { mark: 'support', label: 'Support vectors' }, { mark: 'line', label: 'Boundary f = 0' },
+    { mark: 'dashed', label: 'Margins f = ±1' },
   ],
 }
 export default [
-  { ...common, name: 'SVM tuyến tính · hai vầng trăng', params: { kernel: 'linear' } },
-  { ...common, name: 'SVM RBF · hai vầng trăng', params: { kernel: 'rbf' }, maxDatasetPoints: 3000,
+  { ...common, name: 'Linear SVM · two moons', params: { kernel: 'linear' } },
+  { ...common, name: 'RBF SVM · two moons', params: { kernel: 'rbf' }, maxDatasetPoints: 3000,
     hyperparameters: [{ key: 'gamma', label: 'Gamma (γ)', min: 0.1, max: 8, step: 0.1, initial: 1 }] },
 ] satisfies Preset[]

@@ -3,8 +3,8 @@ import type { PropsWithChildren } from 'react'
 import type { Frame, SceneProps } from '../../registry'
 
 import { POINT_LIMIT } from './index'
-export const format = new Intl.NumberFormat('vi-VN', { maximumSignificantDigits: 7, useGrouping: false }).format
-export const pointText = (x: number, y: number) => `(${format(x)}; ${format(y)})`
+export const format = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 7, useGrouping: false }).format
+export const pointText = (x: number, y: number) => `(${format(x)}, ${format(y)})`
 type Phase = 'assign' | 'update'
 
 function readIteration(frame: Frame, pointCount: number) {
@@ -51,6 +51,6 @@ export function Provider({ children, ...props }: PropsWithChildren<SceneProps>) 
 }
 export function useKMeans() {
   const model = useContext(Context)
-  if (!model) throw new Error('Thiếu dữ liệu phiên K-Means.')
+  if (!model) throw new Error('Missing K-Means session data.')
   return model
 }

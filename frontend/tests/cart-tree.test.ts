@@ -37,9 +37,9 @@ test('a single leaf is positioned as the root and retains its predicted class an
 test('rejects repeated nodes and disconnected rows', () => {
   const leaf = [-2, -1, -1, 1, 1]
   const repeated = readTree(frameFor([[0, 0, 1, 1, 2], leaf], [1, -2]))
-  assert.throws(() => positionTree(repeated), /nút lặp/)
+  assert.throws(() => positionTree(repeated), /repeated node/)
   const disconnected = readTree(frameFor([leaf, leaf], [-2, -2]))
-  assert.throws(() => positionTree(disconnected), /nút rời/)
+  assert.throws(() => positionTree(disconnected), /disconnected node/)
 })
 
 test('successive splits only divide their own parent, even when the same class occurs in two leaves', () => {

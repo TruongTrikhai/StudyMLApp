@@ -42,7 +42,7 @@ export function ClusterPlot({ points, labels, centers, step, duration = 0 }: Pro
     return { mesh, sites, cells }
   }, [shown, plane])
   return <figure className="kmeans-plot">
-    <svg viewBox={plane.viewBox} role="group" aria-busy={moving} aria-label="Điểm dữ liệu và tâm cụm K-Means">
+    <svg viewBox={plane.viewBox} role="group" aria-busy={moving} aria-label="K-Means data points and cluster centers">
       {diagram?.sites.map(({ cluster }, i) => <path className="kmeans-cell" key={cluster}
         d={diagram.cells.renderCell(i)} fill={clusterColor(cluster)} stroke={clusterColor(cluster)} />)}
       <PlaneAxes plane={plane} grid />
@@ -55,7 +55,7 @@ export function ClusterPlot({ points, labels, centers, step, duration = 0 }: Pro
         const cluster = moving && diagram ? diagram.sites[diagram.mesh.find(cx, cy)].cluster : labels?.[i]
         return <circle className="kmeans-point" key={i} cx={cx} cy={cy} r={4.7}
           fill={cluster === undefined ? '#677770' : clusterColor(cluster)}>
-          <title>Điểm ({x}, {y}){cluster !== undefined && ' · Cụm ' + cluster}</title>
+          <title>Point ({x}, {y}){cluster !== undefined && ' · Cluster ' + cluster}</title>
         </circle>
       })}
       {!moving && phase === 'update' && iteration?.previous && <g className="kmeans-update-group">
@@ -65,7 +65,7 @@ export function ClusterPlot({ points, labels, centers, step, duration = 0 }: Pro
       {shown && Array.from({ length: shown.length / 2 }, (_, id) => {
         const x = shown[2 * id], y = shown[2 * id + 1], cx = px(x), cy = py(y)
         return <g key={id} color={clusterColor(id)}>
-          <title>Tâm cụm {id} ({x}, {y})</title>
+          <title>Cluster center {id} ({x}, {y})</title>
           <circle className="kmeans-center" cx={cx} cy={cy} r={9} fill="none" stroke="currentColor" />
           <text className="kmeans-center-label" x={cx + 9} y={cy - 9} fill="currentColor">C{id}</text>
         </g>
@@ -73,7 +73,7 @@ export function ClusterPlot({ points, labels, centers, step, duration = 0 }: Pro
       </PointBrush>
     </svg>
     <figcaption>{points.length < POINT_LIMIT
-      ? 'Bấm để thêm một điểm hoặc kéo để vẽ nhiều điểm. Với bàn phím, dùng Tab để chọn vùng vẽ, phím mũi tên để di chuyển và Enter để thêm.'
-      : 'Đã đạt giới hạn 5.000 điểm.'}</figcaption>
+      ? 'Click to add a point or drag to draw several. To use the keyboard, tab to the plot, move with the arrow keys, and press Enter to add a point.'
+      : 'The dataset has reached the 5,000-point limit.'}</figcaption>
   </figure>
 }

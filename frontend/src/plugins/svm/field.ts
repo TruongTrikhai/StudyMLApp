@@ -72,7 +72,7 @@ export function readField(frame: Frame, count: number): Field {
   if (!(grid?.values instanceof Float32Array) || grid.shape.length !== 2 || grid.shape.some(n => n < 2) ||
       !(range instanceof Float32Array) || range.length !== 4 || !(support instanceof Uint8Array) || support.length !== count ||
       !(pointScores instanceof Float32Array) || pointScores.length !== count || !(params instanceof Float32Array) || params.length !== 2) {
-    throw new Error('Gói dữ liệu SVM không hợp lệ.')
+    throw new Error('Invalid SVM data packet.')
   }
   const bounds: Bounds = [range[0], range[1], range[2], range[3]]
   const [rows, cols] = grid.shape
@@ -84,10 +84,10 @@ export function readField(frame: Frame, count: number): Field {
 export function metrics(field: Field, preset: Preset) {
   const correct = preset.dataset.filter((p, i) => Number(field.pointScores[i] >= 0) === p[2]).length
   const items = [
-    { label: 'Vectơ hỗ trợ', value: String(field.support.reduce((sum, n) => sum + n, 0)) },
-    { label: 'Phân lớp đúng', value: correct + '/' + preset.dataset.length },
-    { label: 'C đã áp dụng', value: field.C.toFixed(1) },
+    { label: 'Support vectors', value: String(field.support.reduce((sum, n) => sum + n, 0)) },
+    { label: 'Correct predictions', value: correct + '/' + preset.dataset.length },
+    { label: 'Applied C', value: field.C.toFixed(1) },
   ]
-  if (preset.params?.kernel === 'rbf') items.push({ label: 'γ đã áp dụng', value: field.gamma.toFixed(1) })
+  if (preset.params?.kernel === 'rbf') items.push({ label: 'Applied γ', value: field.gamma.toFixed(1) })
   return items
 }

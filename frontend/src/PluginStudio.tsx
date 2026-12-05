@@ -14,8 +14,8 @@ type Assets = { Lesson: ComponentType<LessonProps>; presets: Preset[] } & (
   | { Scene: ComponentType<SceneProps>; Provider?: SceneProvider; Controls?: ComponentType; mount?: never }
 )
 const states = {
-  idle: 'Sẵn sàng', updating: 'Đang cập nhật', connecting: 'Đang kết nối', computing: 'Đang tính', streaming: 'Đang nhận bước',
-  cancelling: 'Đang hủy', cancelled: 'Đã hủy', done: 'Hoàn thành', error: 'Có lỗi',
+  idle: 'Ready', updating: 'Updating', connecting: 'Connecting', computing: 'Computing', streaming: 'Receiving steps',
+  cancelling: 'Canceling', cancelled: 'Canceled', done: 'Complete', error: 'Error',
 }
 
 function Workbench({ plugin, assets, preset: initialPreset }: { plugin: AlgorithmPlugin; assets: Assets; preset: Preset }) {
@@ -66,7 +66,7 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
         if (lastFrame.current) applyFrame(scene.current, lastFrame.current)
         if (selectedTarget.current) scene.current.highlight?.(selectedTarget.current)
       } catch (e) {
-        if (current) setSceneError(e instanceof Error ? e.message : 'Không thể mở cảnh.')
+        if (current) setSceneError(e instanceof Error ? e.message : 'Could not open the scene.')
       }
     }
     void mount(assets.mount)
@@ -140,10 +140,10 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
         <LessonPanel Lesson={assets.Lesson} preset={preset} step={step} finalEpoch={displayed?.finalEpoch ?? false}
           target={target} visibleTargets={visibleTargets} onSelect={selectTarget} />
         <form onSubmit={start} className="controls">
-          <h3>Điều khiển</h3>
+          <h3>Controls</h3>
           <p className="preset-name">{preset.name}</p>
           {assets.Controls && <assets.Controls />}
-          {!live && limit && <small>{preset.dataset.length} / {limit.toLocaleString('vi-VN')} điểm</small>}
+          {!live && limit && <small>{preset.dataset.length} / {limit.toLocaleString('en-US')} points</small>}
           {controls.map(p => <label key={p.key}>
             <span>{p.label}<output htmlFor={'param-' + p.key}>{values[p.key]}</output></span>
             <input id={'param-' + p.key} name={p.key} type="range" aria-label={p.label}
@@ -151,27 +151,27 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
               onChange={e => changeSlider(p.key, Number(e.target.value))}
               onPointerUp={applySlider} onKeyUp={applySlider} />
           </label>)}
-          <button type="submit" disabled={busy || !allowed}>Chạy mô hình</button>
+          <button type="submit" disabled={busy || !allowed}>Run model</button>
           {busy && <button type="button" onClick={() => session.current?.cancel()} className="secondary"
-            disabled={state === 'cancelling'}>Hủy phiên</button>}
+            disabled={state === 'cancelling'}>Cancel run</button>}
           <div className="work-status" role="status">
             {plugin.supportsPlayback && state === 'streaming' && history.cursor !== null && !history.playing
-              ? 'Tạm dừng' : states[state]}{step !== null && !['connecting', 'computing', 'updating'].includes(state) && ' · Bước ' + step}
+              ? 'Paused' : states[state]}{step !== null && !['connecting', 'computing', 'updating'].includes(state) && ' · Step ' + step}
           </div>
           {error && <p role="alert">{error}</p>}
         </form>
       </div>
       <div className="scene-pane">
-        {plugin.scene3D && <div className="view-switch" role="group" aria-label="Góc nhìn">
-          {view === '3D' && <small>Kéo để xoay · Cuộn để thu phóng</small>}
+        {plugin.scene3D && <div className="view-switch" role="group" aria-label="View">
+          {view === '3D' && <small>Drag to rotate · Scroll to zoom</small>}
           {(['2D', '3D'] as const).map(mode => <button key={mode} type="button"
             aria-pressed={view === mode} onClick={() => setView(mode)}>{mode}</button>)}
         </div>}
         <div className="scene-stage" aria-busy={waitingForFrame}>
           {assets.Scene ? <assets.Scene frame={displayed?.frame ?? null} preset={preset}
             playbackStepMs={plugin.playbackStepMs && plugin.playbackStepMs / history.speed} /> :
-            <canvas key={view + sceneRun} ref={canvas} role="img" aria-label="Cảnh dữ liệu của thuật toán" />}
-          {waitingForFrame && <span className="computing-badge">{state === 'cancelling' ? 'Đang hủy…' : 'Đang tính…'}</span>}
+            <canvas key={view + sceneRun} ref={canvas} role="img" aria-label="Algorithm data plot" />}
+          {waitingForFrame && <span className="computing-badge">{state === 'cancelling' ? 'Canceling…' : 'Computing…'}</span>}
         </div>
         {sceneError && <p role="alert">{sceneError}</p>}
         <div className="scene-legend">{preset.legend?.map(item => <span key={item.mark}>
@@ -201,7 +201,7 @@ function PluginPage({ plugin }: { plugin: AlgorithmPlugin }) {
       : plugin.sceneAdapter().then(({ default: mount }) => ({ mount }))
     Promise.all([plugin.theoryLoader(), sceneAssets, plugin.presetsLoader()])
       .then(([lesson, scene, presets]) => {
-        if (!presets.default.length) throw new Error('Plugin chưa có preset.')
+        if (!presets.default.length) throw new Error('This plugin has no presets.')
         if (current) setAssets({ Lesson: lesson.default, ...scene, presets: presets.default })
       })
       .catch(e => { if (current) setError(String(e)) })
@@ -213,9 +213,9 @@ function PluginPage({ plugin }: { plugin: AlgorithmPlugin }) {
       <span>{plugin.computeBackend}</span><span title={plugin.fidelityNote}>{plugin.architectureFidelity}</span>
     </div>
     {error && <p role="alert">{error}</p>}
-    {!assets && !error && <p role="status">Đang tải plugin…</p>}
+    {!assets && !error && <p role="status">Loading plugin…</p>}
     {assets && <>
-      {assets.presets.length > 1 && <label className="mode-select">Chế độ / bộ dữ liệu <select value={index} onChange={e => setIndex(Number(e.target.value))}>
+      {assets.presets.length > 1 && <label className="mode-select">Mode / dataset <select value={index} onChange={e => setIndex(Number(e.target.value))}>
         {assets.presets.map((item, i) => <option key={i} value={i}>{item.name}</option>)}
       </select></label>}
       <Workbench key={index} plugin={plugin} assets={assets} preset={assets.presets[index]} />
@@ -228,9 +228,9 @@ export function PluginStudio() {
   const plugin = plugins.find(item => item.id === selected)
   return <div className="algorithm-studio">
     <div className="studio-heading">
-      <h1>Studio thuật toán</h1>
-      <label>Danh mục thuật toán <select value={selected} onChange={e => setSelected(e.target.value)}>
-        <option value="">Chọn thuật toán</option>
+      <h1>Algorithm Studio</h1>
+      <label>Algorithm catalog <select value={selected} onChange={e => setSelected(e.target.value)}>
+        <option value="">Choose an algorithm</option>
         {plugins.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
       </select></label>
     </div>

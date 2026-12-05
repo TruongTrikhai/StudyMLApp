@@ -35,7 +35,7 @@ export function PointBrush({ plane, children }: { plane: ReturnType<typeof fitPo
     stroke.current = null
     setPreview([])
   }
-  return <g className="kmeans-brush" role="button" aria-label="Vẽ thêm điểm" aria-disabled={!space} tabIndex={space ? 0 : -1}
+  return <g className="kmeans-brush" role="button" aria-label="Draw points" aria-disabled={!space} tabIndex={space ? 0 : -1}
       onPointerDown={e => {
         if (!space || e.button !== 0 || stroke.current) return
         stroke.current = { pointer: e.pointerId, positions: [] }

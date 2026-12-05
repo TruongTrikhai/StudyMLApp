@@ -34,7 +34,7 @@ function marker(label: number, support: boolean) {
 const mount: SceneAdapter = (canvas, preset) => {
   let renderer: THREE.WebGLRenderer
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }) }
-  catch { throw new Error('Góc nhìn 3D cần WebGL 2. Bạn vẫn có thể xem kết quả trong 2D.') }
+  catch { throw new Error('The 3D view requires WebGL 2. You can still view the results in 2D.') }
   renderer.setClearColor(0xf7faf7)
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 100)
@@ -147,7 +147,7 @@ const mount: SceneAdapter = (canvas, preset) => {
     camera.updateProjectionMatrix()
     render()
   }
-  canvas.setAttribute('aria-label', 'Mặt điểm quyết định SVM, độ cao f(x₁, x₂). Kéo để xoay.')
+  canvas.setAttribute('aria-label', 'SVM decision surface with height f(x₁, x₂). Drag to rotate.')
   controls.addEventListener('change', render)
   const observer = new ResizeObserver(resize)
   observer.observe(canvas)

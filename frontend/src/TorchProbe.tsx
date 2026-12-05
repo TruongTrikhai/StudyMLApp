@@ -7,16 +7,16 @@ type Report = { version: string; device: string; deviceName: string; inputShape:
 
 function readReport(frame: Frame): Report {
   const descriptor = frame.tensors.find(tensor => tensor.tensorId === 0)
-  if (descriptor?.dtype !== 'u8') throw new Error('Thiếu thông tin lượt chạy PyTorch.')
+  if (descriptor?.dtype !== 'u8') throw new Error('Missing PyTorch run information.')
   const info = JSON.parse(new TextDecoder().decode(descriptor.values))
   if (typeof info.version !== 'string' || typeof info.device !== 'string' || typeof info.device_name !== 'string'
     || !Array.isArray(info.input_shape) || !Array.isArray(info.layers) || !info.layers.length) {
-    throw new Error('Thông tin lượt chạy PyTorch không hợp lệ.')
+    throw new Error('Invalid PyTorch run information.')
   }
   const layers = info.layers.map((layer: { name: string; module: string; call: number; tensor_id: number }) => {
     const activation = frame.tensors.find(tensor => tensor.tensorId === layer.tensor_id)
     if (activation?.dtype !== 'f32' || typeof layer.name !== 'string' || typeof layer.module !== 'string'
-      || !Number.isInteger(layer.call) || layer.call < 1) throw new Error('Thiếu dữ liệu của lớp PyTorch.')
+      || !Number.isInteger(layer.call) || layer.call < 1) throw new Error('Missing PyTorch layer data.')
     return { name: layer.name, module: layer.module, call: layer.call, shape: activation.shape }
   })
   return { version: info.version, device: info.device, deviceName: info.device_name, inputShape: info.input_shape, layers }
@@ -34,11 +34,11 @@ export function TorchProbe() {
     session.current?.close()
     setBusy(true)
     setReport(null)
-    setMessage('Đang chạy mạng mẫu…')
+    setMessage('Running the sample network…')
     const probe = new LiveSession('torch-probe', [[2, 1], [-1, 3]], (state, detail) => {
       if (state === 'error' || state === 'done') {
         if (state === 'error') setReport(null)
-        setMessage(state === 'error' ? detail ?? 'Không thể chạy PyTorch.' : 'Đã chạy xong một lượt.')
+        setMessage(state === 'error' ? detail ?? 'Could not run PyTorch.' : 'Forward pass complete.')
         setBusy(false)
         session.current?.close()
       }
@@ -49,15 +49,15 @@ export function TorchProbe() {
 
   return (
     <section className="sample-session" aria-labelledby="torch-title">
-      <h2 id="torch-title">Thiết bị và lớp PyTorch</h2>
+      <h2 id="torch-title">PyTorch device and layers</h2>
       <div className="sample-body">
-        <p>Chạy hai điểm qua mạng mẫu để xem thiết bị tính toán và kích thước đầu ra của từng lớp.</p>
+        <p>Run two points through the sample network to see the compute device and the output shape of each layer.</p>
         <div role="status">{message}</div>
         {report && <>
-          <p>PyTorch {report.version} · Thiết bị <strong>{report.device}</strong>
-            {report.device.startsWith('cuda') && <> · {report.deviceName}</>} · Đầu vào {report.inputShape.join(' × ')}</p>
-          <table className="torch-layers" aria-label="Các lớp theo thứ tự thực thi">
-            <thead><tr><th>Lớp</th><th>Loại</th><th>Kích thước đầu ra</th><th>Lần gọi</th></tr></thead>
+          <p>PyTorch {report.version} · Device <strong>{report.device}</strong>
+            {report.device.startsWith('cuda') && <> · {report.deviceName}</>} · Input {report.inputShape.join(' × ')}</p>
+          <table className="torch-layers" aria-label="Layers in execution order">
+            <thead><tr><th>Layer</th><th>Type</th><th>Output shape</th><th>Call</th></tr></thead>
             <tbody>{report.layers.map(layer => <tr key={layer.name + '/' + layer.call}>
               <th scope="row">{layer.name}</th><td>{layer.module}</td>
               <td>{layer.shape.join(' × ')}</td><td>{layer.call}</td>
@@ -65,7 +65,7 @@ export function TorchProbe() {
           </table>
         </>}
       </div>
-      <footer><button onClick={run} disabled={busy}>Kiểm tra PyTorch</button></footer>
+      <footer><button onClick={run} disabled={busy}>Check PyTorch</button></footer>
     </section>
   )
 }

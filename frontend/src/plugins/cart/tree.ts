@@ -16,7 +16,7 @@ export function readTree(frame: Frame): CartNode[] {
   if (!meta || meta.dtype !== 'f32' || meta.shape.length !== 2 || meta.shape[1] !== 5 ||
       !cuts || cuts.dtype !== 'u8' || cuts.shape.length !== 2 || cuts.shape[1] !== 8 ||
       cuts.shape[0] !== meta.shape[0] || meta.shape[0] < 1) {
-    throw new Error('Gói CART thiếu bảng nút hoặc ngưỡng chia.')
+    throw new Error('The CART packet is missing the node table or split thresholds.')
   }
   const count = meta.shape[0]
   const validChild = (id: number) => Number.isInteger(id) && id >= 0 && id < count
@@ -27,7 +27,7 @@ export function readTree(frame: Frame): CartNode[] {
     const leaf = left === -1 && right === -1
     if ((!leaf && (!validChild(left) || !validChild(right) || (feature !== 0 && feature !== 1) || !Number.isFinite(threshold))) ||
         !Number.isInteger(label) || !Number.isInteger(samples) || samples < 1) {
-      throw new Error('Cây CART chứa nút không hợp lệ.')
+      throw new Error('The CART tree contains an invalid node.')
     }
     return { id, feature, threshold, left, right, label, samples }
   })
@@ -41,7 +41,7 @@ export function positionTree(nodes: CartNode[]) {
   let leafX = 0
   while (stack.length) {
     const { id, depth } = stack.pop()!
-    if (positions[id]) throw new Error('Cấu trúc CART chứa nút lặp.')
+    if (positions[id]) throw new Error('The CART tree contains a repeated node.')
     const { left, right } = nodes[id]
     positions[id] = { x: 0, y: depth * 116 }
     order.push(id)
@@ -52,7 +52,7 @@ export function positionTree(nodes: CartNode[]) {
       stack.push({ id: right, depth: depth + 1 }, { id: left, depth: depth + 1 })
     }
   }
-  if (order.length !== nodes.length) throw new Error('Cây CART chứa nút rời.')
+  if (order.length !== nodes.length) throw new Error('The CART tree contains a disconnected node.')
   for (const id of order.reverse()) {
     const { left, right } = nodes[id]
     if (left !== -1) positions[id].x = (positions[left].x + positions[right].x) / 2

@@ -17,7 +17,7 @@ def select_device(requested: str = "auto") -> torch.device:
         return torch.device("mps")
     if requested in ("auto", "cpu"):
         return torch.device("cpu")
-    raise ValueError(f"Thiết bị PyTorch không khả dụng: {requested}")
+    raise ValueError(f"PyTorch device unavailable: {requested}")
 
 
 @dataclass(frozen=True)
@@ -36,10 +36,10 @@ def capture_activations(model: nn.Module):
 
     def record(name: str, module: nn.Module, inputs, output):
         if not isinstance(output, torch.Tensor):
-            raise ValueError(f"Lớp {name} phải trả về một tensor.")
+            raise ValueError(f"Layer {name} must return a tensor.")
         values = output.detach().to(device="cpu", dtype=torch.float32).numpy().astype("<f4", copy=False)
         if not np.isfinite(values).all():
-            raise ValueError(f"Đầu ra lớp {name} vượt phạm vi float32.")
+            raise ValueError(f"The output of layer {name} exceeds the float32 range.")
         # Freeze the values before the next layer can modify its input in place.
         tensor = Tensor(len(calls) + 1, DType.F32, tuple(values.shape), values.tobytes())
         counts[name] += 1

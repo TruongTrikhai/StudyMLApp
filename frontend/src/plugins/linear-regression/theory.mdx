@@ -2,17 +2,17 @@ import { CodeLine, LessonSection, MathLink } from '../../core/lesson/LessonPanel
 
 <LessonSection tab="intuition" when={props.preset.params?.mode !== 'logistic'}>
 
-Mỗi chấm là một quan sát. Đường xanh cho biết giá trị mô hình dự đoán tại mỗi $x$. Khoảng cách thẳng đứng từ chấm đến đường là độ lớn của sai số.
+Each dot is an observation. The green line shows the model prediction at each $x$. The vertical distance from a dot to the line is the magnitude of its residual.
 
-Ở bước 0, đường dự đoán nằm ngang tại 0. Sau mỗi lần cập nhật, hãy so nó với đường nét đứt, nghiệm bình phương tối thiểu trên chính bộ điểm này.
+At step 0, the prediction line is horizontal at zero. After each update, compare it with the dashed line, the least-squares fit for the same points.
 
 </LessonSection>
 
 <LessonSection tab="intuition" when={props.preset.params?.mode === 'logistic'}>
 
-Hình tròn thuộc lớp 0, hình tam giác thuộc lớp 1. Số phần trăm cạnh một điểm là xác suất mô hình gán cho lớp 1. Ở bước 0, xác suất này bằng 50% ở mọi điểm. Sau khi học, những điểm ở cùng một phía của đường biên nhận cùng nhãn dự đoán.
+Circles represent class 0 and triangles represent class 1. The percentage next to each point is its predicted probability of belonging to class 1. At step 0 every point has a probability of 50%. After training, points on the same side of the boundary receive the same predicted label.
 
-Giữ nguyên hệ số rồi dịch ngưỡng để quan sát quyết định phân lớp thay đổi ngay cả khi xác suất giữ nguyên.
+Keep the weights fixed and move the threshold to see how class predictions can change while probabilities stay the same.
 
 </LessonSection>
 
@@ -22,13 +22,13 @@ $$
 \hat y_i = w x_i + b
 $$
 
-Chọn <MathLink target="slope" label="Độ dốc w">$w$</MathLink> để xem mức tăng của đường dự đoán khi $x$ tăng một đơn vị. Chọn <MathLink target="intercept" label="Hệ số chặn b">$b$</MathLink> để đánh dấu giao điểm $(0,b)$ với trục tung.
+Select <MathLink target="slope" label="Slope w">$w$</MathLink> to see how much the prediction rises when $x$ increases by one unit. Select <MathLink target="intercept" label="Intercept b">$b$</MathLink> to mark the intersection $(0,b)$ with the vertical axis.
 
 $$
 L = \frac{1}{n}\sum_{i=1}^n(\hat y_i-y_i)^2
 $$
 
-Python chuẩn hóa đầu vào khi tối ưu MSE rồi đổi $w,b$ về đơn vị của các trục trên biểu đồ.
+Python standardizes the inputs when minimizing MSE, then converts $w,b$ back to the units shown on the plot.
 
 </LessonSection>
 
@@ -39,23 +39,23 @@ s_i = w_1 x_{i1}+w_2 x_{i2}+b,\qquad
 p_i=\frac{1}{1+e^{-s_i}}
 $$
 
-Chọn <MathLink target="weights" label="Vectơ hệ số w">$\mathbf w$</MathLink> để xem hướng xác suất tăng. Chọn <MathLink target="threshold" label="Biên tại ngưỡng t">$t$</MathLink> để tô đường $p=t$. Từ ngưỡng này trở lên, mô hình dự đoán lớp 1.
+Select <MathLink target="weights" label="Weight vector w">$\mathbf w$</MathLink> to see the direction of increasing probability. Select <MathLink target="threshold" label="Boundary at threshold t">$t$</MathLink> to highlight the line $p=t$. The model predicts class 1 at or above this threshold.
 
 $$
 s=\log\frac{t}{1-t}
 $$
 
-Hàm mất mát lấy trung bình của $-\log p_i$ với mẫu lớp 1 và $-\log(1-p_i)$ với mẫu lớp 0. Ở bước 0, vectơ hệ số bằng 0 nên chưa có một đường biên riêng biệt.
+The loss averages $-\log p_i$ for class 1 samples and $-\log(1-p_i)$ for class 0 samples. At step 0 the weight vector is zero, so there is no distinct boundary.
 
 </LessonSection>
 
 <LessonSection tab="code">
 
 <ol className="code-lines">
-  <CodeLine>Chuẩn hóa từng cột đầu vào theo trung bình và độ lệch chuẩn.</CodeLine>
-  <CodeLine active={props.step === 0}>Đặt hệ số và độ lệch bằng 0. Ghi dự đoán và {props.preset.params?.mode === 'logistic' ? 'log loss' : 'MSE'} ban đầu.</CodeLine>
-  <CodeLine active={props.step !== null && props.step > 0 && !props.finalEpoch}>Với mỗi bước học, cập nhật hệ số ngược chiều gradient của bước trước. Ghi dự đoán và {props.preset.params?.mode === 'logistic' ? 'log loss' : 'MSE'} mới.</CodeLine>
-  <CodeLine active={props.finalEpoch}>Sau lần cập nhật cuối, trả về hệ số, dự đoán và giá trị mất mát ở bước kết thúc.</CodeLine>
+  <CodeLine>Standardize each input column using its mean and standard deviation.</CodeLine>
+  <CodeLine active={props.step === 0}>Set the weights and bias to zero. Record the initial predictions and {props.preset.params?.mode === 'logistic' ? 'log loss' : 'MSE'}.</CodeLine>
+  <CodeLine active={props.step !== null && props.step > 0 && !props.finalEpoch}>At each step, update the weights in the direction opposite to the previous gradient. Record the new predictions and {props.preset.params?.mode === 'logistic' ? 'log loss' : 'MSE'}.</CodeLine>
+  <CodeLine active={props.finalEpoch}>After the final update, return the weights, predictions, and loss at the last step.</CodeLine>
 </ol>
 
 </LessonSection>

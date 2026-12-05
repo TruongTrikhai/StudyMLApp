@@ -3,9 +3,9 @@ import { PhaseControls, PhaseFormula, PhaseNumbers, PhaseCode } from './KMeansLe
 
 <LessonSection tab="intuition">
 
-K là số cụm. Seed quyết định những điểm được chọn làm tâm ban đầu. Giữ nguyên K và bộ điểm rồi đổi seed để so sánh hai cách khởi tạo. Bấm hoặc kéo trên hình để thêm điểm và xem các tâm thay đổi.
+K is the number of clusters. The seed determines which points become the initial centers. Keep K and the dataset fixed and change the seed to compare initializations. Click or drag in the plot to add points and watch the centers move.
 
-Mỗi vùng Voronoi chứa các vị trí gần tâm cùng màu nhất. Trong thẻ **Toán học**, chọn **Gán cụm** để xem khoảng cách từ một điểm đến tâm. Từ vòng 1, chọn **Cập nhật tâm** để xem nhóm điểm của vòng trước đã tạo ra tâm mới.
+Each Voronoi region contains the positions closest to the center of that color. In **Math**, choose **Assign clusters** to see the distance from a point to its center. From iteration 1 onward, choose **Update centers** to see which points from the previous iteration produced each new center.
 
 </LessonSection>
 
@@ -15,19 +15,19 @@ Mỗi vùng Voronoi chứa các vị trí gần tâm cùng màu nhất. Trong th
 
 <PhaseFormula phase="assign">
 
-Với điểm $p=(x,y)$ và tâm $\mu_j=(a_j,b_j)$, thuật toán chọn cụm có khoảng cách Euclid nhỏ nhất. Có thể so sánh trực tiếp các bình phương khoảng cách. Nếu bằng nhau, chọn cụm có chỉ số nhỏ nhất.
+For a point $p=(x,y)$ and centers $\mu_j=(a_j,b_j)$, choose the cluster with the smallest Euclidean distance. Comparing squared distances gives the same result. Break ties by choosing the lowest cluster index.
 
 $$
 d_j^2=(x-a_j)^2+(y-b_j)^2,\qquad c=\arg\min_j d_j^2
 $$
 
-SSE là tổng các $d_c^2$ của mọi điểm sau khi gán cụm.
+SSE is the sum of $d_c^2$ over all points after cluster assignment.
 
 </PhaseFormula>
 
 <PhaseFormula phase="update">
 
-Lấy trung bình theo từng tọa độ của nhóm $S_j$ ở vòng trước. Tâm mới là vị trí làm nhỏ nhất tổng bình phương khoảng cách đến các điểm của nhóm. Cụm rỗng giữ nguyên tâm.
+Average each coordinate of the points assigned to $S_j$ in the previous iteration. The new center minimizes the sum of squared distances to those points. Empty clusters retain their previous centers.
 
 $$
 \mu_j^{(t)}=\frac{1}{|S_j^{(t-1)}|}\sum_{p_i\in S_j^{(t-1)}}p_i

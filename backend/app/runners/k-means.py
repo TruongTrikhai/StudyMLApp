@@ -24,9 +24,9 @@ class Runner(BaseRunner):
         config = Parameters.model_validate(params)
         points = np.asarray(points_2d.validate_python(dataset), dtype=np.float64)
         if config.k > len(points):
-            raise ValueError("K phải nhỏ hơn hoặc bằng số điểm.")
+            raise ValueError("K cannot exceed the number of points.")
         if np.max(np.abs(points)) > MAX_F32:
-            raise ValueError("Tọa độ vượt phạm vi float32.")
+            raise ValueError("Coordinates exceed the float32 range.")
         initial = np.random.default_rng(self.seed).choice(len(points), size=config.k, replace=False)
         centers = points[initial]
         previous_labels = None
@@ -44,7 +44,7 @@ class Runner(BaseRunner):
                 labels[start:start + len(block)] = nearest
                 sse += squared[np.arange(len(block)), nearest].sum()
             if sse > MAX_F32:
-                raise ValueError("Tổng bình phương khoảng cách vượt phạm vi float32.")
+                raise ValueError("The sum of squared distances exceeds the float32 range.")
             tensors = [
                 Tensor(1, DType.F32, centers.shape, centers.astype('<f4').tobytes()),
                 Tensor(2, DType.F32, labels.shape, labels.astype('<f4').tobytes()),

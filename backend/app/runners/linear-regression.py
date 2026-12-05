@@ -28,13 +28,13 @@ class Runner(BaseRunner):
             schema = class_points if logistic else points
             data = np.asarray(schema.validate_python(dataset), dtype=np.float64)
         except ValidationError as exc:
-            raise ValueError("Kiểm tra kích thước dữ liệu, nhãn lớp và tham số mô hình.") from exc
+            raise ValueError("Check the dataset shape, class labels, and model parameters.") from exc
         limit = np.finfo(np.float32).max.item()
         if np.abs(data).max() > limit:
-            raise ValueError("Tọa độ vượt phạm vi float32.")
+            raise ValueError("Coordinates exceed the float32 range.")
         x, y = data[:, :-1], data[:, -1]
         if logistic and np.unique(y).size != 2:
-            raise ValueError("Dữ liệu phân loại cần có cả lớp 0 và lớp 1.")
+            raise ValueError("Classification requires both class 0 and class 1.")
         center = x.mean(axis=0)
         scale = x.std(axis=0)
         scale[scale == 0] = 1.0
@@ -57,7 +57,7 @@ class Runner(BaseRunner):
             if logistic:
                 metrics.append(options.threshold)
             if np.max(np.abs(metrics)) > limit or np.max(np.abs(predicted)) > limit:
-                raise ValueError("Kết quả vượt phạm vi float32.")
+                raise ValueError("The result exceeds the float32 range.")
             yield [
                 Tensor(1, DType.F32, predicted.shape, predicted.astype("<f4").tobytes()),
                 Tensor(2, DType.F32, (len(metrics),), np.asarray(metrics, dtype="<f4").tobytes()),

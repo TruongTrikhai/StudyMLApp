@@ -28,10 +28,10 @@ class Runner(BaseRunner):
             options = Parameters.model_validate(params)
             data = np.asarray(points.validate_python(dataset), dtype=np.float64)
         except ValidationError as exc:
-            raise ValueError("CART cần 1–5.000 điểm (x₁, x₂, nhãn nguyên) và max_depth hợp lệ.") from exc
+            raise ValueError("CART requires 1–5,000 points (x₁, x₂, integer label) and a valid max_depth.") from exc
         features = data[:, :2]
         if np.abs(features).max() > np.finfo(np.float32).max.item():
-            raise ValueError("Tọa độ CART vượt phạm vi float32.")
+            raise ValueError("CART coordinates exceed the float32 range.")
 
         model = DecisionTreeClassifier(criterion="gini", max_depth=options.max_depth, random_state=0)
         model.fit(features.astype(np.float32), data[:, 2].astype(np.int32))

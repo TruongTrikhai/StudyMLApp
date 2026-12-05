@@ -3,17 +3,17 @@ import { GiniDetails, CartCode } from './CartLesson'
 
 <LessonSection tab="intuition">
 
-Chọn một nút trên cây để tô vùng chứa các mẫu đi qua nút đó. Chọn một điểm trên bản đồ để hiện đường đi từ gốc tới lá. Bấm từng nút trên đường đi rồi mở **Toán học** hoặc **Giả mã** để xem phép chia tại đó.
+Select a tree node to highlight the region containing the samples that reach it. Select a point on the map to trace its path from root to leaf. Click a node along that path, then open **Math** or **Pseudocode** to inspect its split.
 
-Giảm **Độ sâu tối đa** để xem những vùng nào nhập lại. Khi mọi mẫu đã cùng một lớp, nút gốc là một lá và cả mặt phẳng nhận cùng nhãn dự đoán.
+Reduce **Maximum depth** to see which regions merge. When all samples belong to the same class, the root is a leaf and the entire plane shares one predicted label.
 
 </LessonSection>
 
 <LessonSection tab="math">
 
-Ở nút chia, $x_j \leq t$ đưa điểm sang trái và $x_j > t$ đưa điểm sang phải. Tại lá, cây dự đoán lớp có nhiều mẫu nhất.
+At a split, $x_j \leq t$ sends a point left and $x_j > t$ sends it right. At a leaf, the tree predicts the most frequent class.
 
-Với $p_k$ là tỷ lệ mẫu thuộc lớp $k$ ở nút đang xem, độ hỗn tạp là $G=1-\sum_k p_k^2$. CART chọn phép chia làm giảm Gini nhiều nhất, có tính đến số mẫu của hai nút con.
+If $p_k$ is the proportion of samples in class $k$ at the selected node, its Gini impurity is $G=1-\sum_k p_k^2$. CART chooses the split with the largest decrease in Gini impurity, weighting each child by its sample count.
 
 $$
 \Delta G=G-\frac{n_L}{n}G_L-\frac{n_R}{n}G_R

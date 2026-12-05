@@ -6,7 +6,7 @@ import type { SceneTarget } from '../../core/lesson/targets'
 
 const mount: SceneAdapter = (canvas, preset) => {
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('Trình duyệt không mở được canvas 2D.')
+  if (!context) throw new Error('Could not open the 2D canvas.')
   const ctx = context
   const background = document.createElement('canvas')
   const points = preset.dataset
@@ -75,7 +75,7 @@ const mount: SceneAdapter = (canvas, preset) => {
       ctx.fill()
     })
   }
-  canvas.setAttribute('aria-label', 'Biên SVM, hai lề và các vectơ hỗ trợ trên mặt phẳng dữ liệu')
+  canvas.setAttribute('aria-label', 'SVM decision boundary, margins, and support vectors in the data plane')
   const observer = new ResizeObserver(draw)
   observer.observe(canvas)
   draw()

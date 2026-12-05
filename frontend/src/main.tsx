@@ -8,9 +8,9 @@ import './studio.css'
 type Connection = 'checking' | 'online' | 'offline'
 
 const statusText: Record<Connection, string> = {
-  checking: 'Đang kiểm tra',
-  online: 'Đã kết nối',
-  offline: 'Mất kết nối',
+  checking: 'Checking',
+  online: 'Connected',
+  offline: 'Disconnected',
 }
 
 function Studio() {
@@ -61,23 +61,23 @@ function Studio() {
       </header>
       <main>
         <PluginStudio />
-        <h2 className="environment-heading">Môi trường cục bộ</h2>
-        <p className="intro">Trạng thái kết nối giữa giao diện trực quan hóa và máy chủ tính toán trên máy của bạn.</p>
+        <h2 className="environment-heading">Local environment</h2>
+        <p className="intro">Check the connection between the visualization interface and the compute server on your machine.</p>
         <section aria-labelledby="services">
-          <h2 id="services">Dịch vụ</h2>
+          <h2 id="services">Services</h2>
           <dl>
             <div className="service">
-              <dt>Giao diện <small>React · Vite</small></dt>
-              <dd><code>{window.location.host}</code><span className="state online">Đang chạy</span></dd>
+              <dt>Frontend <small>React · Vite</small></dt>
+              <dd><code>{window.location.host}</code><span className="state online">Running</span></dd>
             </div>
             <div className="service">
-              <dt>Máy chủ tính toán <small>Python · FastAPI</small></dt>
+              <dt>Compute server <small>Python · FastAPI</small></dt>
               <dd><code>127.0.0.1:8000</code><span className={'state ' + connection} role="status">{statusText[connection]}</span></dd>
             </div>
           </dl>
           <footer>
-            <button onClick={retry} disabled={connection === 'checking'}>Kiểm tra lại</button>
-            <a href="/api/health">Xem phản hồi API <span aria-hidden="true">↗</span></a>
+            <button onClick={retry} disabled={connection === 'checking'}>Check again</button>
+            <a href="/api/health">View API response <span aria-hidden="true">↗</span></a>
           </footer>
         </section>
         <SampleSession />

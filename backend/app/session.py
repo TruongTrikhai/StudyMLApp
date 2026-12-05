@@ -165,7 +165,7 @@ class SessionManager:
         streaming = False
         try:
             if not self.use_tensors:
-                raise ValueError("Plugin cần kết nối WebSocket mlviz.v2.")
+                raise ValueError("This plugin requires the mlviz.v2 WebSocket protocol.")
             runner_type = await asyncio.to_thread(load_runner, command.algo_id)
             runner = runner_type(self.stop, seed=command.seed)
             frames = runner.frame_steps(command.session_id, command.dataset, command.params, final_only=revision > 0)
@@ -199,7 +199,7 @@ class SessionManager:
             state, message = "error", str(exc)
         except Exception:
             logging.getLogger(__name__).exception("Plugin %s failed", command.algo_id)
-            state, message = "error", "Không thể hoàn thành phép tính."
+            state, message = "error", "The computation could not be completed."
         self.plugin_ms = round((monotonic() - started) * 1000)
         if not self.closed and self.plugin is command:
             try:
@@ -215,7 +215,7 @@ class SessionManager:
             if self.stop.is_set() or result is None:
                 state, message = "cancelled", None
             else:
-                state, message = "done", f"Trung bình = {result:g}"
+                state, message = "done", f"Mean = {result:g}"
                 if self.use_tensors:
                     frame = pack_frame(self.session_id, 0, [
                         Tensor(1, DType.F32, (len(values),), pack(f"<{len(values)}f", *values)),
@@ -223,7 +223,7 @@ class SessionManager:
                     ])
         except Exception:
             logging.getLogger(__name__).exception("Sample worker failed")
-            state, message = "error", "Không thể hoàn thành phép tính."
+            state, message = "error", "The computation could not be completed."
         if not self.closed:
             try:
                 if frame is not None:

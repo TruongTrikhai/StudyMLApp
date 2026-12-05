@@ -4,7 +4,7 @@ import type { SceneTarget } from '../../core/lesson/targets'
 
 export const mountLogistic: SceneAdapter = (canvas, preset) => {
   const context = canvas.getContext('2d')
-  if (!context) throw new Error('Trình duyệt không mở được canvas 2D.')
+  if (!context) throw new Error('Could not open the 2D canvas.')
   const ctx = context
   const points = preset.dataset
   const xs = points.map(p => p[0]), ys = points.map(p => p[1])
@@ -116,7 +116,7 @@ export const mountLogistic: SceneAdapter = (canvas, preset) => {
     }
   }
 
-  canvas.setAttribute('aria-label', 'Dữ liệu hai lớp, xác suất thuộc lớp 1 và đường biên quyết định')
+  canvas.setAttribute('aria-label', 'Two-class data, class 1 probabilities, and decision boundary')
   const observer = new ResizeObserver(draw)
   observer.observe(canvas)
   draw()
@@ -126,7 +126,7 @@ export const mountLogistic: SceneAdapter = (canvas, preset) => {
       const metrics = frame.tensors.find(t => t.tensorId === 2)?.values
       if (!(p instanceof Float32Array) || p.length !== points.length ||
           !(metrics instanceof Float32Array) || metrics.length !== 5) {
-        throw new Error('Gói dữ liệu Logistic Regression không hợp lệ.')
+        throw new Error('Invalid logistic regression data packet.')
       }
       const [w1, w2, b, loss, threshold] = metrics
       model = { w1, w2, b, threshold, probabilities: p }
@@ -134,8 +134,8 @@ export const mountLogistic: SceneAdapter = (canvas, preset) => {
       const correct = points.filter((point, i) => Number(p[i] >= threshold) === point[2]).length
       return [
         { label: 'Log loss', value: loss.toFixed(4) },
-        { label: 'Phân lớp đúng', value: `${correct}/${points.length}` },
-        { label: 'Ngưỡng đã áp dụng', value: threshold.toFixed(2) },
+        { label: 'Correct predictions', value: `${correct}/${points.length}` },
+        { label: 'Applied threshold', value: threshold.toFixed(2) },
       ]
     },
     highlight(next) { target = next; draw() },

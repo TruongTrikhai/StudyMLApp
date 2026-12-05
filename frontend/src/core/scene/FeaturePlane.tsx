@@ -2,7 +2,7 @@ import './feature-plane.css'
 
 interface Bounds { xmin: number; xmax: number; ymin: number; ymax: number }
 const left = 35, top = 20, bottom = 230, rightMargin = 17
-const format = new Intl.NumberFormat('vi-VN', { maximumSignificantDigits: 3 })
+const format = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 })
 
 export function featurePlane(bounds: Bounds, width = 352) {
   const right = width - rightMargin

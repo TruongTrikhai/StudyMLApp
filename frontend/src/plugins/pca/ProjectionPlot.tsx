@@ -120,7 +120,7 @@ export default function ProjectionPlot({ space, index, progress, phase, onPick }
     catch { setUnavailable(true); return }
     host.current!.appendChild(canvas)
     canvas.setAttribute('role', 'img')
-    canvas.setAttribute('aria-label', 'Đám mây 3D và mặt phẳng PC1–PC2')
+    canvas.setAttribute('aria-label', '3D point cloud and PC1–PC2 plane')
     renderer.setClearColor('#f6faf7')
     const scene = new THREE.Scene()
     const drawing = populate(scene, space)
@@ -214,5 +214,5 @@ export default function ProjectionPlot({ space, index, progress, phase, onPick }
   }, [space, onPick])
   useEffect(() => { update.current?.(index, progress, phase) }, [space, index, progress, phase])
   return <div ref={host} className="pca-viewport">{unavailable &&
-    <p role="status">Cảnh 3D cần WebGL 2. Bạn vẫn có thể chọn điểm để xem tọa độ bên dưới.</p>}</div>
+    <p role="status">The 3D scene requires WebGL 2. You can still select a point to view its coordinates below.</p>}</div>
 }

@@ -111,22 +111,22 @@ export class LiveSession {
             this.onState('streaming')
             break
           case 'done':
-            if (this.lastStep < 0) throw new Error('Phiên kết thúc trước khi nhận được dữ liệu.')
+            if (this.lastStep < 0) throw new Error('The session ended before any data arrived.')
             this.playback?.finish()
             this.onState('done')
             break
           case 'cancelled': this.close(); this.onState('cancelled'); break
-          case 'error': throw new Error(status.message || 'Runner gặp lỗi.')
+          case 'error': throw new Error(status.message || 'The runner encountered an error.')
         }
       } catch (e) {
         this.close()
-        this.onState('error', e instanceof Error ? e.message : 'Gói dữ liệu không hợp lệ.')
+        this.onState('error', e instanceof Error ? e.message : 'Invalid data packet.')
       }
     }
     socket.onclose = () => {
       if (socket !== this.socket) return
       this.close()
-      this.onState('error', 'Kết nối đã đóng. Bạn có thể chạy lại phiên.')
+      this.onState('error', 'The connection closed. You can run the session again.')
     }
   }
 

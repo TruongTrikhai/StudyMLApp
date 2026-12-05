@@ -12,7 +12,7 @@ function ProjectionFigure({ space, scores }: { space: PcaSpace; scores: ArrayLik
   const [progress, setProgress] = useState(0)
   const [playFrom, setPlayFrom] = useState<number | null>(null)
   const sliderId = useId()
-  const options = useMemo(() => dataset.map((_, i) => <option key={i} value={i}>Điểm {i + 1}</option>), [dataset])
+  const options = useMemo(() => dataset.map((_, i) => <option key={i} value={i}>Point {i + 1}</option>), [dataset])
   const t = progress / 100
   useEffect(() => {
     if (playFrom === null) return
@@ -33,54 +33,54 @@ function ProjectionFigure({ space, scores }: { space: PcaSpace; scores: ArrayLik
     setProgress(from)
     setPlayFrom(from)
   }
-  return <figure className="pca-figure" aria-label="Phép chiếu PCA">
-    <figcaption>Mặt phẳng chiếu PC1–PC2</figcaption>
+  return <figure className="pca-figure" aria-label="PCA projection">
+    <figcaption>PC1–PC2 projection plane</figcaption>
     <ProjectionPlot space={space} index={index} progress={t} phase={phase} onPick={selectPoint} />
-    <p className="pca-focus-note">{phase === 'center' ? 'Định tâm · Mũi tên xanh đi từ μ đến vị trí gốc của điểm ' + (index + 1) + '.'
-      : phase === 'project' ? 'Phép chiếu · Mũi tên tím đi từ μ đến hình chiếu của điểm ' + (index + 1) + ' trên PC1–PC2.'
-      : 'Phương sai · Mỗi đoạn tím nối một điểm gốc với hình chiếu của nó. Độ dài là độ lớn của tọa độ PC3 bị bỏ khi chiếu.'}</p>
-    <p className="pca-hint">Ba trục gặp nhau tại trung bình mẫu μ. Bấm một điểm để xem hình chiếu, kéo để xoay và cuộn để thu phóng.</p>
+    <p className="pca-focus-note">{phase === 'center' ? 'Centering · The green arrow runs from μ to the original location of point ' + (index + 1) + '.'
+      : phase === 'project' ? 'Projection · The purple arrow runs from μ to the projection of point ' + (index + 1) + ' onto PC1–PC2.'
+      : 'Variance · Each purple segment joins an original point to its projection. Its length is the magnitude of the PC3 coordinate discarded by the projection.'}</p>
+    <p className="pca-hint">The three axes meet at the sample mean μ. Click a point to see its projection, drag to rotate, and scroll to zoom.</p>
     <div className="pca-progress">
       <div className="pca-slider">
-        <label htmlFor={sliderId}>Tiến độ chiếu</label><output htmlFor={sliderId} aria-live="off">{progress}%</output>
+        <label htmlFor={sliderId}>Projection progress</label><output htmlFor={sliderId} aria-live="off">{progress}%</output>
         <input id={sliderId} type="range" min="0" max="100" step="1" value={progress}
           aria-valuetext={progress + '%'} onPointerDown={() => setPlayFrom(null)}
           onChange={e => { setPlayFrom(null); setProgress(e.currentTarget.valueAsNumber) }} />
-        <small>Điểm gốc</small><small>Mặt phẳng PC1–PC2</small>
+        <small>Original point</small><small>PC1–PC2 plane</small>
       </div>
       <button type="button" onClick={togglePlayback}>
-        {playFrom !== null ? 'Tạm dừng' : progress === 100 ? 'Chiếu lại' : 'Phát phép chiếu'}
+        {playFrom !== null ? 'Pause' : progress === 100 ? 'Replay projection' : 'Play projection'}
       </button>
     </div>
-    <label className="pca-picker">Điểm đang xét
+    <label className="pca-picker">Selected point
       <select value={index} onChange={e => selectPoint(Number(e.target.value))}>
         {options}
       </select>
     </label>
     <dl className="pca-inspector" aria-live={playFrom === null ? 'polite' : 'off'}>
-      <div><dt><i className="pca-source" />Điểm gốc</dt><dd>{triple(dataset[index])}</dd></div>
-      <div><dt><i className="pca-dot" />Vị trí hiện tại</dt><dd>{triple(space.coordinatesAt(index, t))}</dd></div>
-      <div><dt><i className="pca-ring" />Hình chiếu trong 3D</dt><dd>{triple(space.coordinatesAt(index, 1))}</dd></div>
-      <div><dt>Khoảng cách còn lại</dt><dd>{coordinate((1 - t) * Math.abs(scores[3 * index + 2]))}</dd></div>
+      <div><dt><i className="pca-source" />Original point</dt><dd>{triple(dataset[index])}</dd></div>
+      <div><dt><i className="pca-dot" />Current position</dt><dd>{triple(space.coordinatesAt(index, t))}</dd></div>
+      <div><dt><i className="pca-ring" />3D projection</dt><dd>{triple(space.coordinatesAt(index, 1))}</dd></div>
+      <div><dt>Remaining distance</dt><dd>{coordinate((1 - t) * Math.abs(scores[3 * index + 2]))}</dd></div>
     </dl>
   </figure>
 }
 
 export default function PcaResults({ frame, preset }: SceneProps) {
   const { result } = usePca()
-  if (!frame) return <p className="pca-results">Chạy mô hình để xem các trục chính và tọa độ chiếu.</p>
+  if (!frame) return <p className="pca-results">Run the model to see the principal axes and projected coordinates.</p>
   if (!result) {
-    return <p role="alert">Kết quả PCA thiếu dữ liệu hoặc sai kích thước.</p>
+    return <p role="alert">The PCA result is incomplete or has the wrong shape.</p>
   }
   const { mean, axes, variance, ratios, scores, space } = result
 
-  return <section className="pca-results" aria-label="Kết quả PCA">
-    <p>Trung bình mẫu <strong>{triple(mean)}</strong></p>
+  return <section className="pca-results" aria-label="PCA results">
+    <p>Sample mean <strong>{triple(mean)}</strong></p>
     <ProjectionFigure key={frame.sessionId} space={space} scores={scores} />
     <div className="pca-table">
       <table>
-        <caption>Các trục chính</caption>
-        <thead><tr><th>Trục</th><th>Hướng (x; y; z)</th><th>Phương sai</th><th>Tỷ lệ giải thích</th></tr></thead>
+        <caption>Principal axes</caption>
+        <thead><tr><th>Axis</th><th>Direction (x, y, z)</th><th>Variance</th><th>Explained variance ratio</th></tr></thead>
         <tbody>{Array.from(variance, (value, i) =>
           <tr key={i}><th scope="row">PC{i + 1}</th><td>{triple(axes.subarray(3 * i, 3 * i + 3))}</td>
             <td>{number.format(value)}</td><td>{percent.format(ratios[i])}</td></tr>)}</tbody>
@@ -88,8 +88,8 @@ export default function PcaResults({ frame, preset }: SceneProps) {
     </div>
     <div className="pca-table">
       <table>
-        <caption>Tọa độ chiếu theo từng điểm</caption>
-        <thead><tr><th>Điểm gốc (x; y; z)</th><th>PC1</th><th>PC2</th><th>PC3</th></tr></thead>
+        <caption>Projected coordinates by point</caption>
+        <thead><tr><th>Original point (x, y, z)</th><th>PC1</th><th>PC2</th><th>PC3</th></tr></thead>
         <tbody>{preset.dataset.map((point, i) =>
           <tr key={i}><th scope="row">{triple(point)}</th>
             {Array.from(scores.subarray(3 * i, 3 * i + 3), (value, j) => <td key={j}>{coordinate(value)}</td>)}</tr>)}</tbody>

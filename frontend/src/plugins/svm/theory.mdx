@@ -2,9 +2,9 @@ import { CodeLine, LessonSection, MathLink } from '../../core/lesson/LessonPanel
 
 <LessonSection tab="intuition">
 
-Hai kernel dùng cùng 36 điểm để bạn có thể đối chiếu biên phân lớp. {props.preset.params?.kernel === 'rbf' ? 'Kernel RBF cho phép biên uốn quanh hai vầng trăng. Tăng gamma để thu hẹp phạm vi ảnh hưởng của từng vectơ hỗ trợ.' : 'Kernel tuyến tính chia mặt phẳng bằng một đường thẳng. Hai vầng trăng uốn cong nên có những điểm nằm ở phía sai của đường này.'}
+Both kernels use the same 36 points so you can compare their decision boundaries. {props.preset.params?.kernel === 'rbf' ? 'The RBF kernel lets the boundary curve around the two moons. Increase gamma to narrow the influence of each support vector.' : 'The linear kernel separates the plane with a straight line. Because the moons curve, some points fall on the wrong side of the line.'}
 
-Các vòng bao đánh dấu vectơ hỗ trợ. Với lề mềm, một số điểm có thể nằm trong lề hoặc bị phân loại sai. Tăng $C$ làm tăng chi phí của những vi phạm này.
+Rings mark the support vectors. With a soft margin, points can lie inside the margin or be misclassified. Increasing $C$ raises the penalty for these violations.
 
 </LessonSection>
 
@@ -14,7 +14,7 @@ $$
 f(x)=\sum_{i\in S}\alpha_i y_i K(x_i,x)+b
 $$
 
-$S$ là tập vectơ hỗ trợ. Trong công thức, hai lớp 0 và 1 được mã hóa lần lượt bằng $y_i=-1$ và $y_i=+1$.
+$S$ is the set of support vectors. The formula encodes classes 0 and 1 as $y_i=-1$ and $y_i=+1$, respectively.
 
 </LessonSection>
 
@@ -36,18 +36,18 @@ $$
 
 <LessonSection tab="math">
 
-Chọn <MathLink target="boundary" label="Biên quyết định f bằng 0">$f=0$</MathLink> để tô biên phân lớp. Hai đường <MathLink target="negativeMargin" label="Lề âm f bằng trừ 1">$f=-1$</MathLink> và <MathLink target="positiveMargin" label="Lề dương f bằng 1">$f=+1$</MathLink> là các lề phía lớp 0 và lớp 1. Trong 3D, độ cao bằng điểm quyết định $f(x)$ và camera hướng về đường đã chọn.
+Select <MathLink target="boundary" label="Decision boundary at f = 0">$f=0$</MathLink> to highlight the decision boundary. The lines <MathLink target="negativeMargin" label="Negative margin at f = −1">$f=-1$</MathLink> and <MathLink target="positiveMargin" label="Positive margin at f = 1">$f=+1$</MathLink> mark the margins on the class 0 and class 1 sides. In 3D, height represents the decision score $f(x)$ and the camera points toward the selected line.
 
 </LessonSection>
 
 <LessonSection tab="code">
 
 <ol className="code-lines">
-  <CodeLine>Huấn luyện SVC với kernel và mức phạt đã chọn.</CodeLine>
-  <CodeLine>Lấy chỉ số vectơ hỗ trợ. Tính điểm quyết định tại các mẫu và trên lưới.</CodeLine>
-  <CodeLine active={props.step !== null}>Vẽ biên và hai lề từ kết quả của lần khớp mô hình. Khoanh các vectơ hỗ trợ.</CodeLine>
+  <CodeLine>Train the SVC with the selected kernel and penalty.</CodeLine>
+  <CodeLine>Find the support vector indices. Compute decision scores for the samples and grid points.</CodeLine>
+  <CodeLine active={props.step !== null}>Draw the boundary and both margins from the fitted model. Circle the support vectors.</CodeLine>
 </ol>
 
-SVC gửi một kết quả sau khi khớp xong mô hình. Mỗi lần đổi tham số sẽ cho một kết quả mới.
+SVC returns one result after fitting. Changing a parameter fits the model again.
 
 </LessonSection>

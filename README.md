@@ -1,27 +1,27 @@
 # StudyMLApp
 
-StudyMLApp là ứng dụng học máy chạy trên máy cá nhân. Bạn có thể xem đường hồi quy thay đổi sau mỗi bước học, kéo ngưỡng phân lớp để quan sát biên quyết định hoặc lần theo các nhánh của cây CART. Python huấn luyện mô hình và gửi kết quả qua WebSocket để giao diện React hiển thị.
+StudyMLApp is a machine learning studio that runs on your computer. Watch a regression line change at each training step, move a classification threshold to explore a decision boundary, or trace a sample through a CART tree. Python trains the models and streams results over WebSocket to the React frontend.
 
-## Cài tất cả thư viện sau khi clone
+## Install all dependencies after cloning
 
-Máy cần có Git, Node.js từ 22.12 (kèm npm) và uv. Lần cài đầu cần Internet. uv sẽ tìm Python 3.11 hoặc 3.12 phù hợp và có thể tải Python nếu máy còn thiếu. [Tải Node.js](https://nodejs.org/en/download) · [Hướng dẫn cài uv](https://docs.astral.sh/uv/getting-started/installation/)
+Install Git, Node.js 22.12 or later (with npm), and uv. The first installation needs an internet connection. uv finds a compatible Python 3.11 or 3.12 interpreter and can download one if needed. [Download Node.js](https://nodejs.org/en/download) · [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```shell
 git clone https://github.com/TruongTrikhai/StudyMLApp.git
 cd StudyMLApp
 ```
 
-Từ thư mục `StudyMLApp`, chạy **một lệnh** trên Windows, macOS hoặc Linux để cài thư viện cho cả frontend và backend.
+From the `StudyMLApp` directory, run **one command** on Windows, macOS, or Linux to install both frontend and backend dependencies.
 
 ```shell
 node --run setup
 ```
 
-Lệnh dùng pnpm theo phiên bản của dự án để cài các gói JavaScript từ `pnpm-lock.yaml`. uv tạo môi trường Python tại `backend/.venv` và cài các gói từ `backend/uv.lock`. Bạn có thể chạy lại lệnh này sau khi kéo mã mới.
+The setup command uses the project's pinned pnpm version to install JavaScript packages from `pnpm-lock.yaml`. uv creates the Python environment in `backend/.venv` and installs the packages from `backend/uv.lock`. Run the same command after pulling changes.
 
-## Chạy ứng dụng
+## Run the application
 
-Từ cùng thư mục, chọn lệnh phù hợp với hệ điều hành.
+From the same directory, run the command for your operating system.
 
 **Windows · PowerShell**
 
@@ -29,55 +29,55 @@ Từ cùng thư mục, chọn lệnh phù hợp với hệ điều hành.
 powershell -NoProfile -ExecutionPolicy Bypass -File .\dev-local.ps1
 ```
 
-**Linux hoặc macOS · Bash**
+**Linux or macOS · Bash**
 
 ```bash
 bash ./dev-local.sh
 ```
 
-Mở [Studio trên máy của bạn](http://127.0.0.1:5173/). Trên Windows, lệnh trên nhận diện frontend ở cổng 5173 và backend ở cổng 8000. Nếu một dịch vụ của Studio đã chạy, lệnh dùng lại dịch vụ đó rồi cài phụ thuộc và khởi động phần còn thiếu. Nếu cả hai đã sẵn sàng, lệnh in địa chỉ để mở. Giữ terminal đã khởi động dịch vụ mở trong lúc sử dụng. Nhấn `Ctrl+C` để dừng các dịch vụ do terminal đó khởi động.
+Open the Studio in your browser. On Windows, the launcher checks for the frontend on port 5173 and the backend on port 8000. It reuses any running Studio service and installs and starts the other one if needed. If both are ready, it prints the URL. Keep the terminal open while using the app. Press `Ctrl+C` to stop the services started by that terminal. [Open the local Studio](http://127.0.0.1:5173/)
 
-## Thử các mô hình
+## Try the models
 
-Để kiểm tra PyTorch, mở **Môi trường cục bộ → Thiết bị và lớp PyTorch** và bấm **Kiểm tra PyTorch**. Studio chạy hai điểm `(2, 1)` và `(−1, 3)` qua một mạng nhỏ. Kết quả hiển thị phiên bản PyTorch, thiết bị của tensor đầu ra và ba lớp theo thứ tự thực thi. Mỗi lớp được gọi một lần. Kích thước lần lượt là `2 × 3` (hidden), `2 × 3` (relu) và `2 × 1` (output).
+Under **Local environment → PyTorch device and layers**, select **Check PyTorch**. The Studio runs `(2, 1)` and `(−1, 3)` through a small network. The report shows the PyTorch version, the output tensor's device, and the layers in execution order. Each layer runs once. The output shapes are `2 × 3` for hidden, `2 × 3` for relu, and `2 × 1` for output.
 
-Runner tự chọn CUDA khi PyTorch dùng được GPU NVIDIA, tiếp đến MPS trên máy Mac hỗ trợ Metal, rồi CPU. Lệnh `node --run setup` ở trên đã bao gồm PyTorch. Trên Windows x64 và Linux x86-64, lần cài đầu tải bản CUDA 12.8 dung lượng vài GB. [Hướng dẫn PyTorch với uv](https://docs.astral.sh/uv/guides/integration/pytorch/)
+The runner selects CUDA when PyTorch can use an NVIDIA GPU, then MPS on a compatible Mac, then CPU. The `node --run setup` command includes PyTorch. The first install on x64 Windows or x86-64 Linux downloads a CUDA 12.8 build of several GB. [Using PyTorch with uv](https://docs.astral.sh/uv/guides/integration/pytorch/)
 
-Trên Mac Intel, lệnh cài chọn PyTorch 2.2.2 và NumPy 1.26. Trên Mac dùng Apple Silicon, bản PyTorch trong tệp khóa yêu cầu macOS 14 trở lên.
+On Intel Macs, setup selects PyTorch 2.2.2 and NumPy 1.26. On Apple Silicon, the locked PyTorch build requires macOS 14 or later.
 
-Chọn một thuật toán trong danh mục, chọn chế độ rồi bấm **Chạy mô hình**.
+Choose an algorithm from the catalog, select a mode, and click **Run model**.
 
-| Chế độ | Có thể thử gì? |
+| Mode | What to try |
 | --- | --- |
-| Linear Regression | Chạy 40 bước mặc định trên 7 điểm thuộc đường `y = 2x + 1`. So đường dự đoán với đường tham chiếu, theo dõi độ dốc tiến về 2, hệ số chặn tiến về 1 và MSE tiến về 0. |
-| Logistic Regression | Xem xác suất thuộc lớp 1 bên cạnh từng điểm. Kéo **Ngưỡng phân lớp** và quan sát đường biên cùng số điểm được phân lớp đúng. |
-| Support Vector Machine (SVM) | So sánh kernel tuyến tính và RBF trên cùng bộ điểm hai vầng trăng. Vòng bao đánh dấu vectơ hỗ trợ. Thả slider **Gamma (γ)** ở chế độ RBF để tính lại biên và hai lề. Chọn **3D** để xoay mặt điểm quyết định bằng chuột. |
-| Decision Tree (CART) | Theo các nhánh **Đúng** và **Sai** để đọc lớp dự đoán ở lá. Trên bộ 12 điểm, chọn **Nút 2** để xem điều kiện `x₂ ≤ 1` và 6 mẫu đi qua. Chọn **Lá 4** để xem dự đoán lớp 2 và 2 mẫu đi tới lá. |
-| K-Means | Đổi **Số cụm (K)**, nhập **Seed khởi tạo** hoặc kéo trên hình để thêm điểm. Mở **Toán học** hay **Giả mã** để xem cách mô hình gán điểm và tính tâm mới. |
-| PCA | Chọn điểm trong cảnh 3D và mở **Toán học** để theo dõi phép định tâm, phép chiếu và tỷ lệ phương sai. So sánh hai bộ 8 điểm để thấy khi nào mặt phẳng PC1–PC2 giữ lại 99,2% hoặc 80% phương sai. |
+| Linear Regression | Run the default 40 steps on seven points from `y = 2x + 1`. Compare the prediction with the reference line as the slope approaches 2, the intercept approaches 1, and MSE approaches zero. |
+| Logistic Regression | Read the probability of class 1 next to each point. Move **Classification threshold** to see the decision boundary and the number of correct predictions change. |
+| Support Vector Machine (SVM) | Compare the linear and RBF kernels on the same two moons. Rings mark the support vectors. In RBF mode, release the **Gamma (γ)** slider to recompute the boundary and margins. Select **3D** to rotate the decision surface with the mouse. |
+| Decision Tree (CART) | Follow the **True** and **False** branches to the predicted class at a leaf. On the 12-point dataset, select **Node 2** to see the `x₂ ≤ 1` split and the six samples that reach it. **Leaf 4** predicts class 2 and receives two samples. |
+| K-Means | Change **Number of clusters (K)** or **Initialization seed**, or drag on the plot to add points. Open **Math** or **Pseudocode** to see cluster assignments and center updates. |
+| PCA | Select a point in the 3D scene and open **Math** to follow centering, projection, and explained variance. Compare the two eight-point datasets to see why PC1–PC2 retains 99.2% of the variance in one and 80% in the other. |
 
-Trong **Decision Tree (CART)**, chọn **12 điểm · 3 lớp** rồi giảm **Độ sâu tối đa** từ 2 xuống 1. Vùng phía trên bên phải nhập vào vùng dự đoán lớp 1. Hai chấm lớp 2 vẫn giữ màu theo nhãn thật, nên số điểm đúng giảm từ 12/12 xuống 10/12. Bấm **3D** trong **Vùng quyết định** rồi kéo để xoay và xem phạm vi của từng mặt cắt.
+In **Decision Tree (CART)**, choose **12 points · 3 classes** and reduce **Maximum depth** from 2 to 1. The upper-right region merges with the region predicting class 1. The two class 2 dots retain their true label colors, and correct predictions fall from 12/12 to 10/12. In **Decision regions**, select **3D** and drag to rotate the cross sections.
 
-Ở độ sâu 2, bấm điểm **(3, 2)** trong cảnh 2D hoặc 3D. Cây tô đường **Nút gốc 0 → Nút 2 → Lá 4**, dự đoán lớp 2. Bấm **Nút 2** trên đường đi để tô vùng `x₁ > 0`. Thẻ **Toán học** hiển thị 4 mẫu lớp 1 và 2 mẫu lớp 2, Gini xấp xỉ 0,444. Hai số Gini của các nút con trong phép tính có thể bấm để xem từng vùng. Thẻ **Giả mã** tô nhánh sang phải vì điểm có `x₂ = 2` lớn hơn ngưỡng 1.
+At depth 2, click **(3, 2)** in either view. The tree highlights **Root node 0 → Node 2 → Leaf 4** and predicts class 2. Select **Node 2** on the path to highlight `x₁ > 0`. **Math** shows four class 1 samples and two class 2 samples, with Gini impurity about 0.444. Click either child Gini value to inspect its region. **Pseudocode** highlights the right branch because `x₂ = 2` exceeds the threshold of 1.
 
-Để so sánh hai dạng cây, đổi **Chế độ / bộ dữ liệu** rồi bấm **Chạy mô hình**.
+To compare tree shapes, change **Mode / dataset** and select **Run model**.
 
-- **16 điểm · Nhiều lần chia** tạo 4 vùng ở độ sâu 3. Bấm `(-3, -3)` và `(3, 3)` để thấy hai điểm đến lá 1 và lá 6. Hai vùng cùng màu vì cả hai lá dự đoán lớp 0.
-- **6 điểm · Một lớp** tạo một vùng duy nhất. Bấm bất kỳ điểm nào để thấy đường đi chỉ gồm lá 0, dự đoán lớp 7 và Gini bằng 0 trong thẻ **Toán học**.
+- **16 points · Multiple splits** produces four regions at depth 3. Click `(-3, -3)` and `(3, 3)` to trace the points to leaves 1 and 6. Both regions have the same color because both leaves predict class 0.
+- **6 points · One class** produces one region. Click any point to see a path containing only leaf 0. It predicts class 7 and has zero Gini impurity in **Math**.
 
-Trong **Bài học**, chọn **Toán học** sau khi chạy mô hình. Bấm vào `w` hoặc `b` để thấy độ dốc hoặc giao điểm trên đường hồi quy. Với SVM, chọn một trong hai lề `f = −1`, `f = +1` để tô đường tương ứng. Ở góc nhìn 3D, camera hướng về lề đã chọn. Bấm lại ký hiệu để bỏ chọn.
+After running a model, open **Math** under **Lesson**. Select `w` or `b` to inspect the slope or intercept of the regression line. For SVM, select `f = −1` or `f = +1` to highlight a margin. In 3D the camera points toward the selected margin. Select the symbol again to clear it.
 
-Trong thẻ **Giả mã**, dòng được tô và số bước đi theo cảnh đang xem, kể cả lúc tua lùi. Ở hồi quy, bước 0 ghi trạng thái khởi tạo và mỗi bước sau ghi kết quả một lần cập nhật gradient. SVM trả về một kết quả cho mỗi lần khớp mô hình.
+In **Pseudocode**, the highlighted line and step number follow the scene, even when you rewind. For regression, step 0 records the initial state and each subsequent step records a gradient update. SVM returns one result per fit.
 
-### Phát lại từng bước học
+### Replay training steps
 
-Trong **Linear / Logistic Regression**, bấm **Tạm dừng** để giữ nguyên cảnh. Dùng **Lùi 1 bước**, **Tiến 1 bước** hoặc kéo thanh **Lịch sử bước học** để xem lại dự đoán và loss của bước đã chọn. Nút **Phát** tiếp tục từ đó với tốc độ từ 0,25× đến 4×. **Chạy lại từ bước 0** mở phiên mới với các tham số hiện tại và dừng ở bước đầu.
+In **Linear / Logistic Regression**, select **Pause** to hold the scene. Use **Step back**, **Step forward**, or the **Training history** slider to inspect a step's predictions and loss. **Play** resumes at a speed from 0.25× to 4×. **Restart from step 0** opens a new session with the current parameters and pauses at the first step.
 
-Để thử giới hạn bộ đệm, chọn **Linear Regression · 1.200 điểm**, đặt **Số bước học** thành 70 và bấm **Chạy mô hình** khi nút sẵn sàng. Sau bước 70, bạn có thể tua trong khoảng 7–70. Vùng 0–6 chuyển sang màu xám có sọc. Python giữ 64 bước nặng gần nhất và trả lại dữ liệu gốc khi tua. Với bộ dữ liệu nhỏ, trình duyệt giữ tối đa 500 bước nhẹ và tua trực tiếp.
+To test the cache limit, choose **Linear Regression · 1,200 points**, set **Training steps** to 70, and click **Run model** when enabled. After step 70 you can revisit steps 7–70. Steps 0–6 appear as a shaded, striped range. Python keeps the latest 64 heavy steps and returns the original data on rewind. For small datasets the browser stores up to 500 lightweight steps and replays them directly.
 
-## Phát triển và kiểm thử
+## Development and testing
 
-Chạy các lệnh sau từ thư mục gốc của repo. Nếu dùng Corepack, thay `pnpm` bằng `corepack pnpm`.
+Run these commands from the repository root. If using Corepack, replace `pnpm` with `corepack pnpm`.
 
 ```shell
 uv run --directory backend --locked python -m unittest discover -s tests -v
@@ -85,123 +85,123 @@ pnpm --filter studio-frontend test
 pnpm --filter studio-frontend build
 ```
 
-Để chạy lại bài nghiệm thu trên trình duyệt, khởi động Studio như hướng dẫn ở trên và mở terminal thứ hai trong thư mục dự án. Cài Chromium ở lần đầu, rồi chạy bài kiểm thử.
+To run the browser acceptance tests, start the Studio and open a second terminal in the project directory. Install Chromium on the first run, then run the tests.
 
 ```shell
 pnpm --filter studio-frontend exec playwright install chromium --only-shell
 pnpm --filter studio-frontend test:e2e
 ```
 
-Bài nghiệm thu chạy hai chế độ hồi quy và hai kernel SVM, chuyển từ RBF đang tính sang hồi quy, tua đến ranh giới bộ đệm rồi kiểm tra cảnh và giả mã khi chạy lại từ bước 0.
-Bài nghiệm thu CART kiểm tra điều kiện chia, nhãn lá và số mẫu tại từng nút. Khi đổi độ sâu, bài thử đối chiếu vùng màu tại vị trí cả 12 điểm với dự đoán mong đợi và kiểm tra cả hai góc nhìn.
+The browser tests exercise both regression modes and SVM kernels, switch from an active RBF computation to regression, seek to the cache boundary, and check the scene and pseudocode after a restart from step 0.
+The CART tests check split conditions, leaf labels, and sample counts at every node. After a depth change, they compare region colors at all 12 points with the expected predictions in both views.
 
-Bộ kiểm thử frontend gọi Python để tạo gói tensor và kiểm tra TypeScript giải mã đúng giá trị. Để thêm khung thuật toán mới, chạy `pnpm new-plugin ten-thuat-toan --engine=spatial-manifold`. CLI tạo metadata, bài học MDX, adapter vẽ, bộ dữ liệu mẫu và Python runner. Registry tự nhận plugin mới.
+The frontend tests use Python-generated tensor packets to check that TypeScript decodes the values correctly. To scaffold an algorithm, run `pnpm new-plugin my-algorithm --engine=spatial-manifold`. The CLI creates metadata, an MDX lesson, a scene adapter, a sample dataset, and a Python runner. The registry discovers the plugin automatically.
 
-### Nghiệm thu 5 mục Engine 1
+### Acceptance tests for the five Engine 1 entries
 
-Khi Studio đang chạy và Chromium đã được cài, mở terminal ở thư mục gốc và chạy bộ nghiệm thu riêng cho Engine 1.
+With the Studio running and Chromium installed, run the Engine 1 acceptance suite from the repository root.
 
 ```shell
 pnpm --filter studio-frontend test:engine1
 ```
 
-Bài thử mở một tab Studio, lần lượt chọn năm mục trong danh mục và chạy cả hai chế độ của mục hồi quy. Bạn có thể làm lại các thao tác sau trên giao diện.
+The test opens a single Studio tab, visits all five catalog entries, and runs both regression modes. You can repeat the checks in the interface.
 
-| Mục | Thao tác trên cảnh và bài học | Kết quả đối chiếu |
+| Model | Scene and lesson actions | Expected result |
 | --- | --- | --- |
-| Linear / Logistic Regression | Với Linear, chọn **Toán học → Độ dốc w** để hiện tam giác độ dốc. Với Logistic, mở **Giả mã** rồi kéo lịch sử về bước 0. | Linear ở bước 40 có w = 2 và b = 1. Logistic từ 10/10 điểm đúng về 5/10 khi mọi xác suất bằng 0,5. Dòng khởi tạo sáng lên và log loss là 0,6931. |
-| SVM | Chọn bộ **SVM RBF · hai vầng trăng**, chuyển sang **3D**, rồi bấm công thức **f = 0** trong **Toán học**. Mở **Giả mã** để xem bước vẽ biên và hai lề. | Phân lớp đúng 36/36 điểm. Cảnh 3D làm nổi đường biên đã chọn. |
-| CART | Trên bộ 12 điểm mặc định, bấm điểm (3; 2) rồi mở **Giả mã**. | Đường đi là nút 0 → nút 2 → lá 4. Dòng trả về lớp 2 sáng lên. |
-| K-Means | Giữ K = 2 và seed 35. Từ vòng cuối, lùi về vòng 1 rồi chọn **Giả mã → Cập nhật tâm**. | SSE ở vòng 2 là 22, ở vòng 1 là 37. Cảnh khoanh bốn điểm đã dùng để tính tâm C1. |
-| PCA | Chọn bộ **Phân tán theo ba hướng**, chiếu điểm 1 đến 100%, rồi chọn **Giả mã → Tỷ lệ phương sai**. | Điểm (−28; −1; −7) đến (−18; −6; −17), cách mặt phẳng 0. PC1 và PC2 giữ 51,2% + 28,8% = 80% phương sai. |
+| Linear / Logistic Regression | For Linear, select **Math → Slope w** to show the slope triangle. For Logistic, open **Pseudocode** and rewind to step 0. | At step 40, Linear has w = 2 and b = 1. Logistic drops from 10/10 to 5/10 correct when all probabilities are 0.5. The initialization line is highlighted and log loss is 0.6931. |
+| SVM | Select **RBF SVM · two moons**, switch to **3D**, and select **f = 0** in **Math**. Open **Pseudocode** to see the step that draws the boundary and margins. | All 36 points are classified correctly. The 3D scene highlights the selected boundary. |
+| CART | On the default 12-point dataset, select (3, 2) and open **Pseudocode**. | The path is node 0 → node 2 → leaf 4. The highlighted line returns class 2. |
+| K-Means | Keep K = 2 and seed 35. Rewind from the last iteration to iteration 1 and select **Pseudocode → Update centers**. | SSE is 22 at iteration 2 and 37 at iteration 1. The scene outlines the four points used to calculate center C1. |
+| PCA | Choose the **Spread in three directions** dataset, project point 1 to 100%, and select **Pseudocode → Explained variance ratio**. | The point moves from (−28, −1, −7) to (−18, −6, −17), with zero remaining distance to the plane. PC1 and PC2 retain 51.2% + 28.8% = 80% of the variance. |
 
-Một ca riêng chạy lại PCA và kiểm tra cảnh, số liệu cùng dòng giả mã của phiên cũ đã được dọn trước khi kết quả mới xuất hiện.
+A separate PCA test starts a new run and checks that the previous scene, metrics, and highlighted pseudocode have cleared before the new result appears.
 
-### Đối chiếu một vòng K-Means
+### Check a K-Means iteration
 
-Studio bắt đầu với 6 điểm, K = 2 và seed 35. K nhận giá trị từ 1 đến số điểm hiện có. Seed là số nguyên từ 0 đến 4.294.967.295. Bấm trên hình để thêm một điểm, hoặc kéo rồi thả để thêm một nét gồm nhiều điểm. Có thể dùng Tab để chọn vùng vẽ, di chuyển bằng phím mũi tên và nhấn Enter để thêm điểm. Studio tự chạy lại với bộ dữ liệu mới và nhận tối đa 5.000 điểm. **Chạy lại từ bước 0** giữ nguyên dữ liệu, K và seed đang chọn.
+The Studio starts with six points, K = 2, and seed 35. K ranges from 1 to the number of points. The seed is an integer from 0 to 4,294,967,295. Click to add one point, or drag and release to add a stroke of points. With the keyboard, tab to the plot, move with the arrow keys, and press Enter to add a point. The Studio reruns on the edited dataset and accepts up to 5,000 points. **Restart from step 0** keeps the current data, K, and seed.
 
-Bấm **Chạy lại từ bước 0**, chọn tốc độ **0,5×** rồi bấm **Tiến 1 bước**. Khi hai tâm di chuyển, nền Voronoi cho biết tâm gần nhất tại mỗi vị trí. Điểm `(3, 0)` đổi từ màu của C1 sang màu của C0 khi ranh giới đi qua nó. Ở vòng 1, biên là đường thẳng đứng `x = 4,5`, nằm giữa hai tâm `(0, 0)` và `(9, 0)`. Bảng dưới hình ghi kết quả của vòng đã chọn.
+Select **Restart from step 0**, choose speed **0.5×**, then select **Step forward**. As the centers move, the Voronoi background shows the nearest center at each location. The point `(3, 0)` changes from the color of C1 to the color of C0 as the boundary passes it. At iteration 1, the boundary is the vertical line `x = 4.5` midway between `(0, 0)` and `(9, 0)`. The table below the plot shows the selected iteration.
 
-Bấm **Lùi 1 bước** để xem chuyển động ngược. Sau khi chạy hết, có thể kéo **Lịch sử bước học** về 0 để khôi phục đồng thời vị trí hai tâm, màu của sáu điểm và vùng Voronoi ban đầu.
+Select **Step back** to reverse the motion. After the run finishes, drag **Training history** to 0 to restore both centers, the colors of all six points, and the initial Voronoi regions.
 
-Với bộ mặc định, ở bước khởi tạo tâm cụm 0 là `(0, -1)` và tâm cụm 1 là `(3, 0)`. Hai điểm đầu thuộc cụm 0, bốn điểm còn lại thuộc cụm 1. Ở vòng 1, mở **Toán học** và xét điểm số 3. Chọn **Cập nhật tâm** để thấy bốn điểm từng thuộc C1 cho tâm mới `(36/4, 0/4) = (9, 0)`. Chọn **Gán cụm** để thấy điểm `(3, 0)` cách tâm C0 mới `(0, 0)` đúng 3 đơn vị, với bình phương khoảng cách bằng 9. Chuyển sang **Giả mã** để thấy dòng tương ứng. Tổng SSE của cả sáu điểm ở vòng này là `1 + 1 + 9 + 0 + 13 + 13 = 37`.
+In the default dataset, center 0 starts at `(0, -1)` and center 1 at `(3, 0)`. The first two points belong to cluster 0 and the remaining four to cluster 1. At iteration 1, open **Math** and inspect point 3. **Update centers** shows how four previous C1 points give the new center `(36/4, 0/4) = (9, 0)`. **Assign clusters** shows that `(3, 0)` is exactly 3 units from the new C0 center `(0, 0)`, giving squared distance 9. Open **Pseudocode** to see the corresponding line. SSE for all six points is `1 + 1 + 9 + 0 + 13 + 13 = 37`.
 
-| Bước | Tâm cụm 0 | Tâm cụm 1 | Nhãn theo thứ tự điểm | SSE |
+| Step | Center 0 | Center 1 | Labels in input order | SSE |
 | --- | --- | --- | --- | ---: |
-| Khởi tạo | (0, -1) | (3, 0) | 0, 0, 1, 1, 1, 1 | 210 |
-| Vòng 1 | (0, 0) | (9, 0) | 0, 0, 0, 1, 1, 1 | 37 |
-| Vòng 2 | (1, 0) | (11, 0) | 0, 0, 0, 1, 1, 1 | 22 |
+| Initialization | (0, -1) | (3, 0) | 0, 0, 1, 1, 1, 1 | 210 |
+| Iteration 1 | (0, 0) | (9, 0) | 0, 0, 0, 1, 1, 1 | 37 |
+| Iteration 2 | (1, 0) | (11, 0) | 0, 0, 0, 1, 1, 1 | 22 |
 
-Mỗi bước gửi tâm `f32[K,2]` trong tensor 1, nhãn cụm đánh số từ 0 theo thứ tự đầu vào `f32[N]` trong tensor 2 và SSE `f32[1]` trong tensor 3. Bài học gửi thêm `params.trace = "assignments"` để nhận tensor 4 từ vòng 1. Tensor này chứa nhãn của vòng trước, dùng để tính các tâm hiện tại. Runner dừng khi nhãn giữ nguyên sau một vòng hoặc đạt `max_iter`. [Lệnh START với bộ 6 điểm và seed cố định](./tests/fixtures/k-means-2d.json)
+Each step sends centers `f32[K,2]` in tensor 1, zero-based cluster labels in input order `f32[N]` in tensor 2, and SSE `f32[1]` in tensor 3. The lesson also requests `params.trace = "assignments"` to receive tensor 4 from iteration 1 onward. It contains the previous iteration's assignments used to compute the current centers. The runner stops once labels stay the same after an iteration or it reaches `max_iter`. [START command for six points with a fixed seed](./tests/fixtures/k-means-2d.json)
 
-### Nghiệm thu K-Means
+### K-Means acceptance checks
 
-Trong **Chế độ / bộ dữ liệu**, chọn bộ điểm rồi làm theo bảng. Có thể đối chiếu màu các điểm và vị trí các vòng tròn trên hình với bảng **Tâm và nhãn cụm**.
+Choose a preset in **Mode / dataset** and follow the table. Compare point colors and center rings in the plot with **Cluster centers and labels**.
 
-| Trường hợp | Thao tác trong Studio | Kết quả ở bước cuối |
+| Case | Actions in the Studio | Expected final state |
 | --- | --- | --- |
-| Lặp lại cùng seed | Chọn **Bộ điểm K-Means 2D**, giữ K = 2 và seed 35. Bấm **Chạy mô hình** hai lần, chờ mỗi lần hoàn thành. | Hai phiên cho cùng tâm, nhãn và SSE ở cả ba bước. Vòng 2 có tâm (1, 0) và (11, 0), SSE = 22. |
-| Một cụm | Trên cùng bộ điểm, kéo **Số cụm (K)** xuống 1. | Cả sáu điểm thuộc C0. Vòng 1 có tâm (6, 0), SSE = 172 và một vùng Voronoi phủ toàn mặt phẳng đang vẽ. |
-| Cụm mất hết điểm | Chọn **6 điểm · Cụm C2 rỗng**, bấm **Chạy mô hình** rồi tua qua các vòng. | Khi khởi tạo, C2 chứa (4, 0) và (4, 4). Ở vòng 1, C2 chuyển đến (4, 2) rồi cả hai điểm được gán sang cụm khác. Ở vòng 2, tâm C2 vẫn ở (4, 2), vùng của nó không chứa điểm dữ liệu và SSE toàn bộ mô hình bằng 26/3 ≈ 8,666667. |
+| Repeat a seed | Select **2D K-Means dataset**, keep K = 2 and seed 35, and run the model twice, waiting for each run to finish. | Both sessions produce the same centers, labels, and SSE at all three steps. Iteration 2 has centers (1, 0) and (11, 0) and SSE = 22. |
+| One cluster | On the same dataset, reduce **Number of clusters (K)** to 1. | All six points belong to C0. Iteration 1 has center (6, 0), SSE = 172, and one Voronoi region covering the plotted plane. |
+| A cluster loses all its points | Select **6 points · Empty cluster C2**, run the model, and scrub through the iterations. | C2 initially contains (4, 0) and (4, 4). At iteration 1, C2 moves to (4, 2) and both points are reassigned. At iteration 2 its center stays at (4, 2), its region contains no data points, and the model's total SSE is 26/3 ≈ 8.666667. |
 
-### Đối chiếu PCA trên 8 điểm 3D
+### Check PCA on eight 3D points
 
-Hai bộ mẫu có cùng trung bình `(4; −2; 3)` và các trục chính cùng phương. PC1 song song với vectơ `(2; 2; 1)`. Nếu đảo chiều một trục, cột tọa độ chiếu tương ứng cũng đổi dấu. Trong **Chế độ / bộ dữ liệu**, chọn từng bộ rồi bấm **Chạy mô hình**. [Bộ một hướng biến thiên chính](./tests/fixtures/pca-3d.json) · [Bộ phân tán theo ba hướng](./tests/fixtures/pca-volume.json)
+Both presets share the mean `(4, −2, 3)` and the same principal axis directions. PC1 is parallel to `(2, 2, 1)`. Reversing an axis also reverses its projected coordinates. Select each preset in **Mode / dataset** and click **Run model**. [One dominant direction](./tests/fixtures/pca-3d.json) · [Spread in three directions](./tests/fixtures/pca-volume.json)
 
-| Bộ 8 điểm | PC1 | PC2 | Giữ lại trên mặt phẳng | Bỏ theo PC3 |
+| Eight-point dataset | PC1 | PC2 | Retained in the plane | Discarded along PC3 |
 | --- | ---: | ---: | ---: | ---: |
-| Một hướng biến thiên chính | 96% | 3,2% | 99,2% | 0,8% |
-| Phân tán theo ba hướng | 51,2% | 28,8% | 80% | 20% |
+| One dominant direction | 96% | 3.2% | 99.2% | 0.8% |
+| Spread in three directions | 51.2% | 28.8% | 80% | 20% |
 
-Trong **Toán học**, chọn **Định tâm** rồi bấm một điểm để xem vectơ từ μ đến điểm gốc. Chọn **Phép chiếu** để xem tọa độ 2D của điểm và vị trí hình chiếu trong không gian 3D. Chọn **Tỷ lệ phương sai** để xem các đoạn vuông góc từ cả tám điểm đến mặt phẳng. Tổng bình phương độ dài các đoạn này chia cho 7 là phương sai bị bỏ theo PC3. Thẻ **Giả mã** đánh dấu dòng tương ứng với phép tính đang chọn.
+In **Math**, select **Centering**, then a point to see its vector from μ. Select **Projection** for the point's 2D coordinates and the location of its projection in 3D. Choose **Explained variance ratio** to see the perpendicular segments joining all eight points to the plane. The sum of their squared lengths divided by 7 gives the variance discarded along PC3. **Pseudocode** highlights the line for the selected calculation.
 
-Trong cảnh **Mặt phẳng chiếu PC1–PC2**, ba mũi tên xuất phát từ trung bình mẫu. Bấm một chấm hoặc chọn **Điểm đang xét**. Chấm cam đánh dấu vị trí hiện tại của điểm, vòng tím đánh dấu hình chiếu của nó. Kéo trên cảnh để xoay, cuộn để thu phóng.
+In the **PC1–PC2 projection plane** scene, three arrows start at the sample mean. Click a dot or use **Selected point**. The orange dot marks the point's current position and the purple ring its projection. Drag to rotate and scroll to zoom.
 
-Kéo **Tiến độ chiếu** từ 0% đến 100% hoặc bấm **Phát phép chiếu** để xem cả đám mây di chuyển vuông góc tới mặt phẳng. Bạn có thể tạm dừng, kéo ngược hoặc dùng phím Home và End khi thanh kéo đang được chọn. Với **Điểm 1** của bộ **Một hướng biến thiên chính**, hãy đối chiếu ba vị trí trong hệ trục x, y, z.
+Move **Projection progress** from 0% to 100% or select **Play projection** to move the whole cloud perpendicularly onto the plane. You can pause, scrub backward, or press Home and End while the slider has focus. Compare these three positions in x, y, z coordinates for **Point 1** in **One dominant direction**.
 
-| Tiến độ | Vị trí hiện tại | Khoảng cách còn lại |
+| Progress | Current position | Remaining distance |
 | --- | --- | --- |
-| 0% | `(0; −4,5; −2)` | 1,5 |
-| 50% | `(−0,5; −4,25; −1,5)` | 0,75 |
-| 100% | `(−1; −4; −1)` | 0 |
+| 0% | `(0, −4.5, −2)` | 1.5 |
+| 50% | `(−0.5, −4.25, −1.5)` | 0.75 |
+| 100% | `(−1, −4, −1)` | 0 |
 
-Runner gửi một frame ở bước 0, gồm năm tensor `f32` theo thứ tự sau.
+The runner sends a single frame at step 0 containing five `f32` tensors in the following order.
 
-| ID | Kích thước | Giá trị |
+| ID | Shape | Value |
 | --- | --- | --- |
-| 1 | `[3]` | Trung bình theo x, y, z |
-| 2 | `[3,3]` | Mỗi hàng là một vectơ đơn vị theo thứ tự PC1, PC2, PC3 |
-| 3 | `[3]` | Phương sai mẫu trên mỗi trục, tính với mẫu số N − 1 |
-| 4 | `[3]` | Tỷ lệ phương sai của mỗi trục, từ 0 đến 1. Cả ba bằng 0 khi mọi điểm trùng nhau. |
-| 5 | `[N,3]` | Tọa độ theo PC1, PC2, PC3 sau khi định tâm, giữ thứ tự điểm đầu vào |
+| 1 | `[3]` | Mean along x, y, and z |
+| 2 | `[3,3]` | One unit vector per row in PC1, PC2, PC3 order |
+| 3 | `[3]` | Sample variance along each axis with denominator N − 1 |
+| 4 | `[3]` | Fraction of variance explained by each axis, from 0 to 1. All three are zero when all points coincide. |
+| 5 | `[N,3]` | Centered coordinates in the PC1, PC2, PC3 basis, in the original input order |
 
-Để đối chiếu với scikit-learn trên cả hai bộ mẫu và một đám mây ngẫu nhiên có seed cố định, chạy từ thư mục dự án.
+Run this command from the project root to compare both presets and a seeded random cloud with scikit-learn.
 
 ```shell
 uv run --directory backend --locked python -m unittest discover -s tests -p test_pca.py -v
 ```
 
-### Kiểm tra cây phân loại CART
+### Check the CART classification tree
 
-Runner Python `cart` dùng tiêu chí Gini của scikit-learn. Gửi [lệnh START mẫu](./tests/fixtures/cart-2d.json) qua WebSocket `mlviz.v2` để chạy 12 điểm thuộc ba lớp. Mỗi điểm có dạng `[x₁, x₂, nhãn]`. Tham số `max_depth` giới hạn độ sâu của cây. Có thể bỏ qua để cây phát triển đến khi hết phép chia hợp lệ.
+The `cart` Python runner uses scikit-learn's Gini criterion. Send the sample START command over the `mlviz.v2` WebSocket to run 12 points from three classes. Each point has the form `[x₁, x₂, label]`. Set `max_depth` to limit tree depth, or omit it to keep growing until no valid split remains. [Sample START command](./tests/fixtures/cart-2d.json)
 
-Runner gửi một frame ở bước 0. Mỗi hàng ứng với một nút, gốc là hàng 0.
+The runner sends one frame at step 0. Each row corresponds to one node, with the root at row 0.
 
-| Tensor | Dữ liệu |
+| Tensor | Contents |
 | --- | --- |
-| 1 · `f32[N,5]` | Năm cột lần lượt là chỉ số đặc trưng (0 hoặc 1 ở nút chia), nút trái, nút phải, nhãn dự đoán và số mẫu. Hai nút con bằng −1 đánh dấu lá. Nhãn nguyên từ −2²⁴ đến 2²⁴ được lưu chính xác. |
-| 2 · `u8[N,8]` | Tám byte mỗi nút lưu ngưỡng float64 little-endian gốc của scikit-learn. Chỉ đọc ngưỡng tại nút chia. |
+| 1 · `f32[N,5]` | The five columns hold the feature index (0 or 1 at a split), left child, right child, predicted label, and sample count. Both children are −1 for a leaf. Integer labels from −2²⁴ to 2²⁴ are stored exactly. |
+| 2 · `u8[N,8]` | Eight bytes per node hold scikit-learn's original little-endian float64 threshold. Read the threshold only at split nodes. |
 
-Để dò cây trong JavaScript, so sánh `Math.fround(x[feature]) <= threshold` và đi sang trái nếu đúng. Với bộ mẫu, điểm `(3, 2)` đi từ nút 0 qua nút 2 tới lá 4, dự đoán lớp 2. Lệnh sau đối chiếu đường đi, lá và nhãn với scikit-learn.
+To traverse the tree in JavaScript, compare `Math.fround(x[feature]) <= threshold` and go left when true. In the sample, `(3, 2)` goes from node 0 through node 2 to leaf 4 and predicts class 2. The command below checks paths, leaves, and labels against scikit-learn.
 
 ```shell
 uv run --directory backend --locked python -m unittest discover -s tests -p test_cart.py -v
 ```
 
-| Thư mục | Nội dung |
+| Directory | Contents |
 | --- | --- |
-| `frontend/src/plugins/` | Giao diện theo thuật toán, bộ dữ liệu mẫu và bài học |
-| `frontend/src/core/` | Kết nối phiên tính và giải mã tensor |
-| `backend/app/runners/` | Các thuật toán tính toán bằng Python và NumPy |
-| `tests/fixtures/` | Dữ liệu kiểm thử dùng chung giữa Python và TypeScript |
+| `frontend/src/plugins/` | Algorithm interfaces, presets, and lessons |
+| `frontend/src/core/` | Compute session connections and tensor decoding |
+| `backend/app/runners/` | Python computation runners |
+| `tests/fixtures/` | Test data shared by Python and TypeScript |

@@ -6,8 +6,8 @@ import { positionTree, readTree } from './tree'
 import type { CartNode } from './tree'
 
 export function nodeName(node: CartNode) {
-  if (node.left === -1) return 'Lá ' + node.id
-  return node.id === 0 ? 'Nút gốc 0' : 'Nút ' + node.id
+  if (node.left === -1) return 'Leaf ' + node.id
+  return node.id === 0 ? 'Root node 0' : 'Node ' + node.id
 }
 
 export const condition = (node: CartNode) => (node.feature === 0 ? 'x₁' : 'x₂') + ' ≤ ' + node.threshold
@@ -23,7 +23,7 @@ function useCartState({ frame, preset }: SceneProps) {
       const positions = positionTree(nodes)
       return { model: { nodes, positions, map: decisionMap(nodes, preset.dataset) } }
     } catch (error) {
-      return { error: error instanceof Error ? error.message : 'Không thể đọc cây CART.' }
+      return { error: error instanceof Error ? error.message : 'Could not read the CART tree.' }
     }
   }, [frame, preset])
   const model = result?.model
@@ -53,6 +53,6 @@ export function CartProvider({ children, ...props }: PropsWithChildren<SceneProp
 
 export function useCart() {
   const state = useContext(CartContext)
-  if (!state) throw new Error('Cảnh CART cần ngữ cảnh của cây hiện tại.')
+  if (!state) throw new Error('The CART scene requires the current tree context.')
   return state
 }

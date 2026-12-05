@@ -124,7 +124,7 @@ export default function RegionSpace({ map }: { map: DecisionMap }) {
     const element = renderer.domElement
     host.current!.appendChild(element)
     element.setAttribute('role', 'img')
-    element.setAttribute('aria-label', 'Lát cắt CART trong không gian 3D. Kéo để xoay.')
+    element.setAttribute('aria-label', 'CART cross section in 3D. Drag to rotate.')
     renderer.setClearColor('#f6faf7')
     const scene = new THREE.Scene()
     const camera = new THREE.PerspectiveCamera(38, 1, 0.05, 80)
@@ -191,6 +191,6 @@ export default function RegionSpace({ map }: { map: DecisionMap }) {
     drawing.current?.highlight(selected, pointIndex)
     viewport.current?.render()
   }, [map, selected, pointIndex])
-  if (unavailable) return <p role="status">Trình duyệt cần WebGL 2 để vẽ lát cắt 3D. Chọn 2D để xem các vùng lá.</p>
+  if (unavailable) return <p role="status">This 3D view requires WebGL 2. Choose 2D to see the leaf regions.</p>
   return <div ref={host} />
 }

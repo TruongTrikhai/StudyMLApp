@@ -5,7 +5,7 @@ import { targetColors } from './targets'
 import type { SceneTarget } from './targets'
 import 'katex/dist/katex.min.css'
 
-const tabs = { intuition: 'Trực giác', math: 'Toán học', code: 'Giả mã' }
+const tabs = { intuition: 'Intuition', math: 'Math', code: 'Pseudocode' }
 type Tab = keyof typeof tabs
 interface Selection {
   target: SceneTarget | null
@@ -23,16 +23,16 @@ export function MathLink({ target, label, children }: { target: SceneTarget; lab
   const lesson = useContext(LessonContext)!
   const visible = lesson.visibleTargets?.includes(target) ?? true
   const selected = visible && lesson.target === target
-  const hint = visible ? label : 'Đối tượng này nằm ngoài hình hoặc chưa xuất hiện ở bước đang xem'
+  const hint = visible ? label : 'This object is outside the plot or has not appeared at this step.'
   return <button type="button" className="math-link" aria-label={label} aria-pressed={selected}
-    title={lesson.step === null ? 'Chạy mô hình để thấy đại lượng này trên hình' : hint}
+    title={lesson.step === null ? 'Run the model to see this quantity on the plot.' : hint}
     disabled={lesson.step === null || !visible} style={{ color: targetColors[target] }}
     onClick={() => lesson.onSelect(selected ? null : target)}>{children}</button>
 }
 
 export function CodeLine({ active = false, stepLabel, children }: { active?: boolean; stepLabel?: string; children: ReactNode }) {
   const lesson = useContext(LessonContext)!
-  return <li aria-current={active ? 'step' : undefined}>{children}{active && <small>{stepLabel ?? ('Bước ' + lesson.step)}</small>}</li>
+  return <li aria-current={active ? 'step' : undefined}>{children}{active && <small>{stepLabel ?? ('Step ' + lesson.step)}</small>}</li>
 }
 
 export function LessonPanel({ Lesson, preset, step, finalEpoch, target, visibleTargets, onSelect }: LessonProps & Selection & {
@@ -42,8 +42,8 @@ export function LessonPanel({ Lesson, preset, step, finalEpoch, target, visibleT
   const id = useId()
   const keys = Object.keys(tabs) as Tab[]
   return <div className="lesson">
-    <h3>Bài học</h3>
-    <div className="lesson-tabs" role="tablist" aria-label="Bài học">{keys.map((key, i) =>
+    <h3>Lesson</h3>
+    <div className="lesson-tabs" role="tablist" aria-label="Lesson">{keys.map((key, i) =>
       <button key={key} id={id + key} type="button" role="tab" aria-selected={tab === key}
         tabIndex={tab === key ? 0 : -1} aria-controls={id + 'panel'} onClick={() => setTab(key)}
         onKeyDown={event => {

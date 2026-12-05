@@ -23,16 +23,16 @@ const files = new Map([
 
 class Runner(BaseRunner):
     def steps(self, dataset, params):
-        raise NotImplementedError("Runner ${id} đang được phát triển.")
+        raise NotImplementedError("Runner ${id} is under development.")
 `],
   [join(dir, 'presets.ts'), `import type { Preset } from '../../registry'
 
-export default [{ name: 'Mẫu mặc định', dataset: [], camera: 'fit' }] satisfies Preset[]
+export default [{ name: 'Default preset', dataset: [], camera: 'fit' }] satisfies Preset[]
 `],
   [join(dir, 'adapter.ts'), `import type { SceneAdapter } from '../../registry'
 
 const mount: SceneAdapter = () => ({
-  apply(frame) { return [{ label: 'Số tensor', value: String(frame.tensors.length) }] },
+  apply(frame) { return [{ label: 'Tensor count', value: String(frame.tensors.length) }] },
   dispose() {},
 })
 export default mount
@@ -41,19 +41,19 @@ export default mount
 
 <LessonSection tab="intuition">
 
-{/* Mô tả điều người học sẽ thấy trong cảnh. */}
+{/* Describe what the learner will see in the scene. */}
 
 </LessonSection>
 
 <LessonSection tab="math">
 
-{/* Giới thiệu công thức và các đại lượng. */}
+{/* Introduce the formula and its variables. */}
 
 </LessonSection>
 
 <LessonSection tab="code">
 
-{/* Liệt kê các bước tương ứng với runner. */}
+{/* List the steps performed by the runner. */}
 
 </LessonSection>
 `],
@@ -61,9 +61,9 @@ export default mount
 
 export default {
   id: '${id}', name: '${name}',
-  engine: '${engine}', category: 1, subcategory: 'Chưa phân nhóm',
+  engine: '${engine}', category: 1, subcategory: 'Uncategorized',
   computeBackend: 'python-live', architectureFidelity: 'conceptual-inferred',
-  fidelityNote: 'Khung plugin đang phát triển.', mvpTier: 'post-mvp',
+  fidelityNote: 'Plugin scaffold under development.', mvpTier: 'post-mvp',
   sliderInteractionMode: 'commit-on-release', supportsEpochStreaming: false, supportsPlayback: false,
   hyperparameters: [],
   theoryLoader: () => import('./theory.mdx'),
@@ -77,7 +77,7 @@ export default {
 const created: string[] = []
 let ownsDir = false
 try {
-  if (existsSync(dir) || existsSync(runner)) throw new Error('Plugin đã tồn tại: ' + id)
+  if (existsSync(dir) || existsSync(runner)) throw new Error('Plugin already exists: ' + id)
   mkdirSync(pluginsDir, { recursive: true })
   mkdirSync(dir)
   ownsDir = true
@@ -85,7 +85,7 @@ try {
     writeFileSync(path, content, { flag: 'wx' })
     created.push(path)
   }
-  console.log('Đã tạo và đăng ký ' + id + ' (' + engine + ').')
+  console.log('Created and registered ' + id + ' (' + engine + ').')
 } catch (error) {
   for (const path of created.reverse()) unlinkSync(path)
   if (ownsDir) rmdirSync(dir)

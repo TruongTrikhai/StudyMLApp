@@ -69,7 +69,7 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             await self.start(ws, 2, [2, 8])
             await ws.send(json.dumps({"type": "CANCEL", "session_id": 1}))
             result = await self.expect(ws, 2, "done")
-            self.assertEqual(result["message"], "Trung bình = 5")
+            self.assertEqual(result["message"], "Mean = 5")
 
     async def test_tensor_result_only_for_completed_session(self):
         async with connect(self.url, origin="http://localhost:5173",
@@ -95,8 +95,8 @@ class SessionTests(unittest.IsolatedAsyncioTestCase):
             }))
             await self.expect(first, 1, "cancelled")
             await self.expect(first, 2, "computing")
-            self.assertEqual((await self.expect(first, 2, "done"))["message"], "Trung bình = 4")
-            self.assertEqual((await self.expect(second, 1, "done"))["message"], "Trung bình = 9")
+            self.assertEqual((await self.expect(first, 2, "done"))["message"], "Mean = 4")
+            self.assertEqual((await self.expect(second, 1, "done"))["message"], "Mean = 9")
 
     async def test_plugin_stream_cancel_and_restart(self):
         async with connect(self.url, origin="http://localhost:5173", subprotocols=[SUBPROTOCOL], proxy=None) as ws:

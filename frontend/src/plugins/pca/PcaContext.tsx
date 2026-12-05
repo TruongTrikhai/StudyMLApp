@@ -3,10 +3,10 @@ import type { PropsWithChildren } from 'react'
 import type { Frame, SceneProps } from '../../registry'
 import { pcaSpace } from './space'
 
-export const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 4, useGrouping: false })
-export const percent = new Intl.NumberFormat('vi-VN', { style: 'percent', maximumFractionDigits: 2 })
+export const number = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4, useGrouping: false })
+export const percent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
 export const coordinate = (value: number) => number.format(value).replace(/^-0$/, '0')
-export const triple = (row: ArrayLike<number>) => '(' + Array.from(row, coordinate).join('; ') + ')'
+export const triple = (row: ArrayLike<number>) => '(' + Array.from(row, coordinate).join(', ') + ')'
 export type Phase = 'center' | 'project' | 'variance'
 
 function readResult(frame: Frame, dataset: number[][]) {
@@ -39,6 +39,6 @@ export function Provider({ children, ...props }: PropsWithChildren<SceneProps>) 
 }
 export function usePca() {
   const model = useContext(Context)
-  if (!model) throw new Error('Bài học PCA cần dữ liệu của phiên hiện tại.')
+  if (!model) throw new Error('The PCA lesson requires data from the current session.')
   return model
 }

@@ -6,7 +6,7 @@ import type { SceneTarget } from '../../core/lesson/targets'
 const mount: SceneAdapter = (canvas, preset) => {
   if (preset.params?.mode === 'logistic') return mountLogistic(canvas, preset)
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Trình duyệt không mở được canvas 2D.')
+  if (!ctx) throw new Error('Could not open the 2D canvas.')
   const points = preset.dataset
   const order = points.map((_, i) => i).sort((a, b) => points[a][0] - points[b][0])
   const xs = points.map(([x]) => x)
@@ -109,7 +109,7 @@ const mount: SceneAdapter = (canvas, preset) => {
   }
   const observer = new ResizeObserver(draw)
   observer.observe(canvas)
-  canvas.setAttribute('aria-label', 'Điểm dữ liệu và đường hồi quy trong mặt phẳng x, y')
+  canvas.setAttribute('aria-label', 'Data points and regression line in the x, y plane')
   draw()
   return {
     apply(frame) {
@@ -117,15 +117,15 @@ const mount: SceneAdapter = (canvas, preset) => {
       const metrics = frame.tensors.find(t => t.tensorId === 2)
       if (!(fitted?.values instanceof Float32Array) || fitted.values.length !== xs.length ||
           !(metrics?.values instanceof Float32Array) || metrics.values.length !== 3) {
-        throw new Error('Gói dữ liệu hồi quy không hợp lệ.')
+        throw new Error('Invalid regression data packet.')
       }
       predictions = fitted.values
       const [w, b, loss] = metrics.values
       model = { w, b }
       draw()
       return [
-        { label: 'Độ dốc w', value: w.toFixed(5) },
-        { label: 'Hệ số chặn b', value: b.toFixed(5) },
+        { label: 'Slope w', value: w.toFixed(5) },
+        { label: 'Intercept b', value: b.toFixed(5) },
         { label: 'MSE', value: loss.toExponential(3) },
       ]
     },

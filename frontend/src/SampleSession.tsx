@@ -3,12 +3,12 @@ import { decodeSessionFrame } from './core/protocol/protocol'
 import { nextSessionId } from './core/session/identity'
 
 const labels = {
-  starting: 'Đang mở phiên',
-  computing: 'Đang tính',
-  cancelling: 'Đang hủy',
-  cancelled: 'Đã hủy',
-  done: 'Hoàn thành',
-  error: 'Có lỗi',
+  starting: 'Opening session',
+  computing: 'Computing',
+  cancelling: 'Canceling',
+  cancelled: 'Canceled',
+  done: 'Complete',
+  error: 'Error',
 }
 
 type Run = {
@@ -81,20 +81,20 @@ export function SampleSession() {
       const state = status.state
       if (state !== 'computing' && state !== 'cancelled' && state !== 'done' && state !== 'error') return
       if (state === 'done' && socket.protocol === 'mlviz.v2' && !sample.current) {
-        setRun({ id: status.session_id, state: 'error', message: 'Thiếu gói tensor kết quả.' })
+        setRun({ id: status.session_id, state: 'error', message: 'Missing result tensor packet.' })
         return
       }
       const result = state === 'done' ? sample.current : null
       setRun({
         id: status.session_id, state, elapsed: status.compute_ms, step: result?.step,
-        message: result ? `Trung bình = ${result.mean}` : status.message,
+        message: result ? `Mean = ${result.mean}` : status.message,
       })
     }
     socket.onclose = () => {
       if (socketRef.current !== socket) return
       socketRef.current = null
       setRun(previous => previous && inProgress(previous)
-        ? { id: previous.id, state: 'error', message: 'Mất kết nối WebSocket. Bạn có thể chạy lại phiên.' }
+        ? { id: previous.id, state: 'error', message: 'WebSocket disconnected. You can run the session again.' }
         : previous)
     }
   }
@@ -108,23 +108,23 @@ export function SampleSession() {
 
   return (
     <section className="sample-session" aria-labelledby="sample-title">
-      <h2 id="sample-title">Phiên tính mẫu</h2>
+      <h2 id="sample-title">Sample session</h2>
       <div className="sample-body">
-        <p>Worker Python tính trung bình của 2, 4, 6, 8 và 10. Bạn có thể hủy trong lúc chờ kết quả.</p>
+        <p>The Python worker calculates the mean of 2, 4, 6, 8, and 10. You can cancel while it runs.</p>
         <div role="status" aria-live="polite" className="run-status">
           {run ? (
             <>
-              <strong>Phiên #{run.id} · {labels[run.state]}</strong>
+              <strong>Session #{run.id} · {labels[run.state]}</strong>
               {run.message && <span>{run.message}</span>}
-              {run.step !== undefined && <small>Bước {run.step}</small>}
-              {run.elapsed !== undefined && !inProgress(run) && <small>{run.elapsed.toLocaleString('vi-VN')} ms</small>}
+              {run.step !== undefined && <small>Step {run.step}</small>}
+              {run.elapsed !== undefined && !inProgress(run) && <small>{run.elapsed.toLocaleString('en-US')} ms</small>}
             </>
-          ) : <span>Sẵn sàng</span>}
+          ) : <span>Ready</span>}
         </div>
       </div>
       <footer>
-        <button onClick={start} disabled={inProgress(run)}>Chạy phiên mẫu</button>
-        <button className="secondary" onClick={cancel} disabled={run?.state !== 'computing'}>Hủy phiên</button>
+        <button onClick={start} disabled={inProgress(run)}>Run sample</button>
+        <button className="secondary" onClick={cancel} disabled={run?.state !== 'computing'}>Cancel run</button>
       </footer>
     </section>
   )

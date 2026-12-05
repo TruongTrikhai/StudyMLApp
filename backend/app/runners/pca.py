@@ -20,7 +20,7 @@ class Runner(BaseRunner):
             return
         points = np.asarray(points_3d.validate_python(dataset), dtype=np.float64)
         if np.abs(points).max() > MAX_F32:
-            raise ValueError("Tọa độ vượt phạm vi float32.")
+            raise ValueError("Coordinates exceed the float32 range.")
 
         # Shift near the cloud before averaging, including for constant coordinates.
         origin = (points.min(axis=0) + points.max(axis=0)) / 2
@@ -37,7 +37,7 @@ class Runner(BaseRunner):
         scales[:len(singular)] = singular
         variance = scales ** 2 / (len(points) - 1)
         if variance.max() > MAX_F32:
-            raise ValueError("Phương sai vượt phạm vi float32.")
+            raise ValueError("The variance exceeds the float32 range.")
         # Ratios are scale-free even when the absolute variances underflow.
         ratios = np.zeros(3)
         if scales[0] > 0:

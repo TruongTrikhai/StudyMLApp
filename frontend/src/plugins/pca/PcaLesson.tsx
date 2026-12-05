@@ -3,11 +3,11 @@ import { CodeLine } from '../../core/lesson/LessonPanel'
 import { coordinate, percent, triple, usePca } from './PcaContext'
 import type { Phase } from './PcaContext'
 
-const steps = { center: 'Định tâm', project: 'Phép chiếu', variance: 'Tỷ lệ phương sai' } as const
+const steps = { center: 'Centering', project: 'Projection', variance: 'Explained variance ratio' } as const
 
 export function PhaseControls() {
   const { phase, setPhase } = usePca()
-  return <div className="pca-phases" role="group" aria-label="Khái niệm PCA">
+  return <div className="pca-phases" role="group" aria-label="PCA concepts">
     {(Object.keys(steps) as Phase[]).map(key => <button key={key} type="button"
       aria-pressed={key === phase} onClick={() => setPhase(key)}>{steps[key]}</button>)}
   </div>
@@ -19,23 +19,20 @@ export function Formula({ phase, children }: { phase: Phase; children: ReactNode
 
 export function Substitution() {
   const { result, dataset, index, phase } = usePca()
-  if (!result) return <p>Chạy mô hình để thay số từ bộ điểm đang chọn vào công thức.</p>
+  if (!result) return <p>Run the model to substitute values from the selected dataset into the formula.</p>
   const { mean, scores, space, variance, ratios } = result
   const point = dataset[index]
   let calculation: ReactNode
   if (phase === 'center') {
     const centered = point.map((v, j) => v - mean[j])
-    calculation = <>Điểm {index + 1} có vectơ định tâm u = {triple(point)} − {triple(mean)} = {triple(centered)}.</>
+    calculation = <>Point {index + 1} has centered vector u = {triple(point)} − {triple(mean)} = {triple(centered)}.</>
   } else if (phase === 'project') {
     const [z1, z2, z3] = scores.subarray(3 * index, 3 * index + 3)
-    calculation = <>Điểm {index + 1} có tọa độ trên mặt phẳng là ({coordinate(z1)}; {coordinate(z2)}).
-      Trong hệ x, y, z, hình chiếu là {triple(space.coordinatesAt(index, 1))}. Khoảng cách từ điểm gốc đến mặt phẳng bằng |{coordinate(z3)}| = {coordinate(Math.abs(z3))}.</>
+    calculation = <>Point {index + 1} has plane coordinates ({coordinate(z1)}, {coordinate(z2)}). In x, y, z coordinates, the projection is {triple(space.coordinatesAt(index, 1))}. The distance from the original point to the plane is |{coordinate(z3)}| = {coordinate(Math.abs(z3))}.</>
   } else if (ratios.some(r => r > 0)) {
-    calculation = <>Phương sai theo PC1, PC2, PC3 lần lượt là {triple(variance)}.
-      Mặt phẳng giữ lại {percent.format(ratios[0])} + {percent.format(ratios[1])} = {percent.format(ratios[0] + ratios[1])}.
-      Phần bị bỏ theo PC3 là {percent.format(ratios[2])}.</>
+    calculation = <>The variances along PC1, PC2, and PC3 are {triple(variance)}. The plane retains {percent.format(ratios[0])} + {percent.format(ratios[1])} = {percent.format(ratios[0] + ratios[1])}. The share discarded along PC3 is {percent.format(ratios[2])}.</>
   } else {
-    calculation = <>Mọi điểm trùng nhau nên tổng phương sai bằng 0. Cả ba trục đều có phương sai bằng 0.</>
+    calculation = <>All points coincide, so the total variance is zero. Each axis has zero variance.</>
   }
   return <p className="pca-substitution">{calculation}</p>
 }
@@ -43,9 +40,9 @@ export function Substitution() {
 export function PcaCode() {
   const { result, phase } = usePca()
   return <ol className="code-lines">
-    <CodeLine active={!!result && phase === 'center'} stepLabel={steps.center}>Tính μ theo từng cột. Với mỗi điểm x, lấy u = x − μ.</CodeLine>
-    <CodeLine>Phân rã SVD ma trận các hàng u. Lấy các trục v₁, v₂, v₃ theo phương sai giảm dần.</CodeLine>
-    <CodeLine active={!!result && phase === 'project'} stepLabel={steps.project}>Tính zⱼ = u · vⱼ. Dựng hình chiếu bằng μ + z₁v₁ + z₂v₂.</CodeLine>
-    <CodeLine active={!!result && phase === 'variance'} stepLabel={steps.variance}>Tính λⱼ từ các zⱼ của cả bộ điểm. Chia λ₁ + λ₂ cho tổng phương sai nếu tổng dương.</CodeLine>
+    <CodeLine active={!!result && phase === 'center'} stepLabel={steps.center}>Compute the mean μ of each column. For each point x, set u = x − μ.</CodeLine>
+    <CodeLine>Apply SVD to the matrix of centered rows u. Order the axes v₁, v₂, v₃ by decreasing variance.</CodeLine>
+    <CodeLine active={!!result && phase === 'project'} stepLabel={steps.project}>Compute zⱼ = u · vⱼ. Reconstruct the projection as μ + z₁v₁ + z₂v₂.</CodeLine>
+    <CodeLine active={!!result && phase === 'variance'} stepLabel={steps.variance}>Compute λⱼ from the zⱼ values of all points. Divide λ₁ + λ₂ by the total variance if it is positive.</CodeLine>
   </ol>
 }

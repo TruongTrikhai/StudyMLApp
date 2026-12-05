@@ -7,6 +7,6 @@ function preset(name: string, { dataset, params, seed }: typeof sample): Preset 
 }
 
 export default [
-  preset('Bộ điểm K-Means 2D', sample),
-  preset('6 điểm · Cụm C2 rỗng', emptyCluster),
+  preset('2D K-Means dataset', sample),
+  preset('6 points · Empty cluster C2', emptyCluster),
 ]
