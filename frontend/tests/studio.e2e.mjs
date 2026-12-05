@@ -27,6 +27,245 @@ const activeLine = page => page.locator('.code-lines [aria-current="step"]')
 const finished = page => page.locator('.work-status').filter({ hasText: 'Hoàn thành' }).waitFor()
 const metric = (page, label) => page.locator('.metrics > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd').innerText()
 
+test('PCA shows sample variance and signed coordinates in the displayed basis', async t => {
+  const { dataset } = JSON.parse(readFileSync(new URL('../../tests/fixtures/pca-3d.json', import.meta.url), 'utf8'))
+  const page = await studio(t)
+  await page.locator('.studio-heading select').selectOption('pca')
+  await button(page, 'Chạy mô hình').click()
+  await finished(page)
+  const results = page.getByRole('region', { name: 'Kết quả PCA' })
+  assert.equal(await results.locator('strong').innerText(), '(4; -2; 3)')
+  const rows = name => results.getByRole('table', { name }).locator('tbody tr')
+    .evaluateAll(trs => trs.map(tr => [...tr.cells].map(cell => cell.textContent)))
+  const decimal = text => Number(text.replace(',', '.'))
+  const triple = text => text.slice(1, -1).split('; ').map(decimal)
+  const near = (a, b, tolerance) => assert.ok(Math.abs(a - b) <= tolerance, a + ' ≠ ' + b)
+  const basis = await rows('Các trục chính')
+  assert.deepEqual(basis.map(row => row[0]), ['PC1', 'PC2', 'PC3'])
+  assert.deepEqual(basis.map(row => row[3]), ['96%', '3,2%', '0,8%'])
+  const axes = basis.map(row => triple(row[1]))
+  const directions = [[2, 2, 1], [1, -2, 2], [2, -1, -2]]
+  for (const [i, row] of basis.entries()) {
+    near(decimal(row[2]), [2160, 72, 18][i] / 7, 0.0001)
+    const sign = Math.sign(axes[i][0])
+    axes[i].forEach((value, j) => near(value, sign * directions[i][j] / 3, 0.0001))
+  }
+  const projections = await rows('Tọa độ chiếu theo từng điểm')
+  assert.equal(projections.length, dataset.length)
+  for (const [i, [point, ...scores]] of projections.entries()) {
+    assert.deepEqual(triple(point), dataset[i])
+    const centered = dataset[i].map((value, j) => value - [4, -2, 3][j])
+    axes.forEach((axis, j) => {
+      const projected = axis.reduce((sum, value, k) => sum + value * centered[k], 0)
+      near(decimal(scores[j]), projected, 0.002)
+    })
+  }
+})
+
+test('PCA lesson links the selected point, formulas and scene across both variance distributions', async t => {
+  const page = await studio(t)
+  await page.locator('.studio-heading select').selectOption('pca')
+  const preset = page.getByRole('combobox', { name: 'Chế độ / bộ dữ liệu' })
+  const comparison = page.getByRole('table', { name: 'So sánh phương sai của hai bộ điểm' })
+  const lesson = page.getByRole('tabpanel')
+  const example = lesson.locator('.pca-substitution')
+  const figure = page.getByRole('figure', { name: 'Phép chiếu PCA' })
+  const canvas = figure.getByRole('img')
+  const picker = figure.getByRole('combobox', { name: 'Điểm đang xét' })
+  const cases = [
+    { id: '0', centered: '(16; 14,5; 11)', projected: '(21; 12; 13)', ratios: ['96%', '3,2%', '0,8%'], kept: '99,2%' },
+    { id: '1', centered: '(32; -1; 10)', projected: '(26; 2; 23)', ratios: ['51,2%', '28,8%', '20%'], kept: '80%' },
+  ]
+  for (const sample of cases) {
+    await preset.selectOption(sample.id)
+    const row = comparison.locator('tbody tr').nth(Number(sample.id))
+    assert.deepEqual(await row.locator('td').allTextContents(), [sample.kept, sample.ratios[2]])
+    assert.equal(await figure.count(), 0)
+    await page.getByRole('tab', { name: 'Toán học' }).click()
+    await lesson.getByText('Chạy mô hình để thay số', { exact: false }).waitFor()
+    await button(page, 'Chạy mô hình').click()
+    await finished(page)
+    assert.equal(await picker.inputValue(), '0')
+    await picker.selectOption('7')
+    assert.ok((await example.innerText()).endsWith('= ' + sample.centered + '.'))
+    await figure.getByText(/Mũi tên xanh.*điểm 8/).waitFor()
+    const centeredView = await canvas.screenshot()
+    await button(lesson, 'Phép chiếu').click()
+    const scores = page.getByRole('table', { name: 'Tọa độ chiếu theo từng điểm' }).locator('tbody tr').nth(7)
+    const [z1, z2] = await scores.locator('td').allTextContents()
+    assert.ok((await example.innerText()).includes('(' + z1 + '; ' + z2 + ')'))
+    assert.ok((await example.innerText()).includes(sample.projected))
+    assert.equal(await figure.locator('dd').nth(2).innerText(), sample.projected)
+    const projectedView = await canvas.screenshot()
+    assert.ok(!centeredView.equals(projectedView), 'projected arrow changes the actual scene')
+    await page.getByRole('tab', { name: 'Giả mã' }).click()
+    assert.match(await activeLine(page).innerText(), /Tính zⱼ/)
+    await button(lesson, 'Tỷ lệ phương sai').click()
+    assert.match(await activeLine(page).innerText(), /Tính λⱼ/)
+    await page.getByRole('tab', { name: 'Toán học' }).click()
+    assert.equal(await button(lesson, 'Tỷ lệ phương sai').getAttribute('aria-pressed'), 'true')
+    assert.equal(await lesson.locator('.katex-display').count(), 1)
+    const varianceText = await example.innerText()
+    assert.ok(varianceText.includes(sample.ratios[0] + ' + ' + sample.ratios[1] + ' = ' + sample.kept))
+    assert.ok(varianceText.includes('PC3 là ' + sample.ratios[2]))
+    await figure.getByText(/Mỗi đoạn tím/).waitFor()
+    assert.ok(!projectedView.equals(await canvas.screenshot()), 'variance exposes residuals for the whole cloud')
+    assert.equal(await picker.inputValue(), '7')
+  }
+})
+
+test('PCA projects each selected 3D point onto the plane through the sample mean', async t => {
+  const { dataset } = JSON.parse(readFileSync(new URL('../../tests/fixtures/pca-3d.json', import.meta.url), 'utf8'))
+  const page = await studio(t)
+  await page.locator('.studio-heading select').selectOption('pca')
+  await button(page, 'Chạy mô hình').click()
+  await finished(page)
+  const figure = page.getByRole('figure', { name: 'Phép chiếu PCA' })
+  const canvas = figure.getByRole('img')
+  const picker = figure.getByRole('combobox', { name: 'Điểm đang xét' })
+  const mean = [4, -2, 3], normal = [2 / 3, -1 / 3, -2 / 3]
+  const tuple = values => '(' + values.map(v => v.toLocaleString('vi-VN')).join('; ') + ')'
+  async function checkPoint(i) {
+    const p = dataset[i]
+    const distance = p.reduce((sum, value, j) => sum + (value - mean[j]) * normal[j], 0)
+    const foot = p.map((v, j) => v - distance * normal[j])
+    assert.deepEqual(await figure.locator('dd').allTextContents(),
+      [tuple(p), tuple(p), tuple(foot), Math.abs(distance).toLocaleString('vi-VN')])
+  }
+  await checkPoint(0)
+  const pixels = await canvasPixels(canvas)
+  const dot = await pixels.evaluate(({ data, width }) => {
+    let point
+    const colors = new Set()
+    for (let i = 0; i < data.length; i += 4) {
+      const [r, g, b] = data.subarray(i, i + 3)
+      if (r === 36 && g === 93 && b === 121) point = { x: (i / 4) % width, y: Math.floor(i / 4 / width) }
+      if (r === 176 && g === 67 && b === 23) colors.add('selected')
+      if (r === 119 && g === 66 && b === 152) colors.add('projection')
+    }
+    if (colors.size !== 2) throw new Error('Missing original point or projection marker')
+    return point
+  })
+  await pixels.dispose()
+  assert.ok(dot, 'rendered cloud has a selectable unselected point')
+  await canvas.click({ position: dot })
+  const picked = Number(await picker.inputValue())
+  assert.notEqual(picked, 0)
+  await checkPoint(picked)
+  const initialView = await canvas.screenshot()
+  const rect = await canvas.boundingBox()
+  await page.mouse.move(rect.x + 55, rect.y + 80)
+  await page.mouse.down()
+  await page.mouse.move(rect.x + 140, rect.y + 110, { steps: 6 })
+  await page.mouse.up()
+  assert.ok(!initialView.equals(await canvas.screenshot()), 'drag rotates the cloud')
+  assert.equal(await picker.inputValue(), String(picked))
+  await picker.focus()
+  await picker.press('Home')
+  for (let i = 0; i < dataset.length; i++) {
+    if (i > 0) await picker.press('ArrowDown')
+    await checkPoint(i)
+  }
+  await button(page, 'Chạy mô hình').click()
+  await page.waitForFunction(() => document.querySelector('.pca-picker select')?.value === '0')
+  await checkPoint(0)
+})
+
+test('PCA scrubs the cloud to its computed plane and plays, pauses and resets locally', async t => {
+  const page = await studio(t)
+  const starts = []
+  page.on('websocket', ws => ws.on('framesent', ({ payload }) => {
+    if (typeof payload === 'string' && JSON.parse(payload).type === 'START') starts.push(payload)
+  }))
+  await page.locator('.studio-heading select').selectOption('pca')
+  await button(page, 'Chạy mô hình').click()
+  await finished(page)
+  const figure = page.getByRole('figure', { name: 'Phép chiếu PCA' })
+  const slider = figure.getByRole('slider', { name: 'Tiến độ chiếu' })
+  const picker = figure.getByRole('combobox', { name: 'Điểm đang xét' })
+  const canvas = figure.getByRole('img')
+  const values = () => figure.locator('dd').allTextContents()
+  // Find the moving dot and its fixed target in the actual WebGL image.
+  async function markers() {
+    const pixels = await canvasPixels(canvas)
+    const centers = await pixels.evaluate(({ data, width }) => {
+      const sums = [[0, 0, 0], [0, 0, 0]]
+      for (let i = 0; i < data.length; i += 4) {
+        const [r, g, b] = data.subarray(i, i + 3)
+        const sum = r > 130 && r > 1.6 * g && r > 2 * b ? sums[0]
+          : r === 119 && g === 66 && b === 152 ? sums[1] : null
+        if (sum) { sum[0] += (i / 4) % width; sum[1] += Math.floor(i / 4 / width); sum[2]++ }
+      }
+      return sums.map(([x, y, n]) => {
+        if (!n) throw new Error('Missing PCA marker')
+        return [x / n, y / n]
+      })
+    })
+    await pixels.dispose()
+    return centers
+  }
+  assert.equal(await slider.inputValue(), '0')
+  const [origin, foot] = await markers()
+  assert.ok(Math.hypot(origin[0] - foot[0], origin[1] - foot[1]) > 5, JSON.stringify({ origin, foot }))
+  await slider.scrollIntoViewIfNeeded()
+  const track = await slider.boundingBox()
+  const cy = track.y + track.height / 2
+  await page.mouse.move(track.x + 4, cy)
+  await page.mouse.down()
+  await page.mouse.move(track.x + track.width / 2, cy, { steps: 8 })
+  await page.mouse.up()
+  assert.equal(await slider.inputValue(), '50')
+  assert.deepEqual(await values(), ['(0; -4,5; -2)', '(-0,5; -4,25; -1,5)', '(-1; -4; -1)', '0,75'])
+  const [middle] = await markers()
+  for (const j of [0, 1]) assert.ok(Math.abs(middle[j] - (origin[j] + foot[j]) / 2) < 2)
+
+  await slider.press('End')
+  const [end] = await markers()
+  for (const j of [0, 1]) assert.ok(Math.abs(end[j] - foot[j]) < 2)
+  const { dataset } = JSON.parse(readFileSync(new URL('../../tests/fixtures/pca-3d.json', import.meta.url), 'utf8'))
+  const triple = p => '(' + p.map(v => v.toLocaleString('vi-VN')).join('; ') + ')'
+  for (const [i, point] of dataset.entries()) {
+    await picker.selectOption(String(i))
+    const [x, y, z] = point
+    const residual = (2 * (x - 4) - (y + 2) - 2 * (z - 3)) / 9
+    const target = triple([x - 2 * residual, y + residual, z + 2 * residual])
+    assert.deepEqual(await values(), [triple(point), target, target, '0'])
+  }
+  // Pick a blue point at its moved position, then confirm the orange marker took its place.
+  const pixels = await canvasPixels(canvas)
+  const blue = await pixels.evaluate(({ data, width }) => {
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] === 36 && data[i + 1] === 93 && data[i + 2] === 121)
+        return [(i / 4) % width, Math.floor(i / 4 / width)]
+    }
+    throw new Error('Missing projected cloud')
+  })
+  await pixels.dispose()
+  await canvas.click({ position: { x: blue[0], y: blue[1] } })
+  assert.notEqual(await picker.inputValue(), String(dataset.length - 1))
+  const [picked] = await markers()
+  assert.ok(Math.hypot(picked[0] - blue[0], picked[1] - blue[1]) < 9)
+  await slider.press('Home')
+  const [original, current] = await values()
+  assert.equal(current, original)
+  await button(figure, 'Phát phép chiếu').click()
+  await page.waitForFunction(() => Number(document.querySelector('.pca-slider input').value) > 10)
+  await button(figure, 'Tạm dừng').click()
+  const paused = Number(await slider.inputValue())
+  assert.ok(paused > 0 && paused < 100)
+  await button(figure, 'Phát phép chiếu').click()
+  await button(figure, 'Chiếu lại').waitFor()
+  assert.equal(await slider.inputValue(), '100')
+  await button(figure, 'Chiếu lại').click()
+  await page.waitForFunction(() => Number(document.querySelector('.pca-slider input').value) < 50)
+  await slider.press('End')
+  await button(figure, 'Chiếu lại').waitFor()
+  assert.equal(starts.length, 1)
+  await button(page, 'Chạy mô hình').click()
+  await page.waitForFunction(() => document.querySelector('.pca-slider input')?.value === '0')
+  assert.equal(await picker.inputValue(), '0')
+})
+
 test('K-Means replays seeded centers, assignments and SSE for each Lloyd iteration', async t => {
   const page = await studio(t)
   await page.locator('.studio-heading select').selectOption('k-means')
@@ -55,6 +294,44 @@ test('K-Means replays seeded centers, assignments and SSE for each Lloyd iterati
   await check('Vòng 1', '37', first)
 })
 
+async function assertKMeansPlot(plot, frame, dataset) {
+  const centers = frame.tensors.find(t => t.tensorId === 1).values
+  const labels = frame.tensors.find(t => t.tensorId === 2).values
+  const drawn = await plot.evaluate(svg => {
+    // Infer data coordinates from the printed ticks, independently of the renderer.
+    function axis(selector, coordinate) {
+      const [a, b] = [...svg.querySelectorAll(selector)].slice(0, 2).map(tick => ({
+        value: Number(tick.querySelector('text').textContent.replace(',', '.')),
+        at: tick.querySelector('line')[coordinate].baseVal.value,
+      }))
+      const unitsPerPixel = (b.value - a.value) / (b.at - a.at)
+      return pixel => a.value + (pixel - a.at) * unitsPerPixel
+    }
+    const x = axis('.plane-x-tick', 'x1'), y = axis('.plane-y-tick', 'y1')
+    const marks = selector => [...svg.querySelectorAll(selector)].map(circle => ({
+      x: x(circle.cx.baseVal.value), y: y(circle.cy.baseVal.value), r: circle.r.baseVal.value,
+      fill: getComputedStyle(circle).fill, stroke: getComputedStyle(circle).stroke,
+    }))
+    return { points: marks('.kmeans-point'), centers: marks('.kmeans-center') }
+  })
+  const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-5, `${actual} ≠ ${expected}`)
+  assert.equal(drawn.centers.length, centers.length / 2)
+  assert.equal(new Set(drawn.centers.map(c => c.stroke)).size, drawn.centers.length)
+  drawn.centers.forEach((c, id) => {
+    near(c.x, centers[2 * id])
+    near(c.y, centers[2 * id + 1])
+    assert.equal(c.fill, 'none')
+  })
+  assert.equal(drawn.points.length, dataset.length)
+  drawn.points.forEach((p, i) => {
+    near(p.x, dataset[i][0])
+    near(p.y, dataset[i][1])
+    const center = drawn.centers[labels[i]]
+    assert.equal(p.fill, center.stroke)
+    assert.ok(p.r < center.r)
+  })
+}
+
 test('K-Means plots runner centers and cluster colors at the paused step and on rewind', async t => {
   const { dataset } = JSON.parse(readFileSync(new URL('../../tests/fixtures/k-means-2d.json', import.meta.url), 'utf8'))
   const page = await studio(t)
@@ -78,41 +355,7 @@ test('K-Means plots runner centers and cluster colors at the paused step and on 
     await page.locator('.kmeans-plot svg[aria-busy="false"]').waitFor()
     const frame = frames.get(step)
     assert.ok(frame, 'received Python frame for step ' + step)
-    const centers = frame.tensors.find(t => t.tensorId === 1).values
-    const labels = frame.tensors.find(t => t.tensorId === 2).values
-    const drawn = await plot.evaluate(svg => {
-      // Infer data coordinates from the printed ticks, independently of the renderer.
-      function axis(selector, coordinate) {
-        const [a, b] = [...svg.querySelectorAll(selector)].slice(0, 2).map(tick => ({
-          value: Number(tick.querySelector('text').textContent.replace(',', '.')),
-          at: tick.querySelector('line')[coordinate].baseVal.value,
-        }))
-        const unitsPerPixel = (b.value - a.value) / (b.at - a.at)
-        return pixel => a.value + (pixel - a.at) * unitsPerPixel
-      }
-      const x = axis('.plane-x-tick', 'x1'), y = axis('.plane-y-tick', 'y1')
-      const marks = selector => [...svg.querySelectorAll(selector)].map(circle => ({
-        x: x(circle.cx.baseVal.value), y: y(circle.cy.baseVal.value), r: circle.r.baseVal.value,
-        fill: getComputedStyle(circle).fill, stroke: getComputedStyle(circle).stroke,
-      }))
-      return { points: marks('.kmeans-point'), centers: marks('.kmeans-center') }
-    })
-    const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-5, `${actual} ≠ ${expected}`)
-    assert.equal(drawn.centers.length, centers.length / 2)
-    assert.equal(new Set(drawn.centers.map(c => c.stroke)).size, drawn.centers.length)
-    drawn.centers.forEach((c, id) => {
-      near(c.x, centers[2 * id])
-      near(c.y, centers[2 * id + 1])
-      assert.equal(c.fill, 'none')
-    })
-    assert.equal(drawn.points.length, dataset.length)
-    drawn.points.forEach((p, i) => {
-      near(p.x, dataset[i][0])
-      near(p.y, dataset[i][1])
-      const center = drawn.centers[labels[i]]
-      assert.equal(p.fill, center.stroke)
-      assert.ok(p.r < center.r)
-    })
+    await assertKMeansPlot(plot, frame, dataset)
   }
   await checkPlot(2)
   await button(page, 'Chạy lại từ bước 0').click()
@@ -122,6 +365,81 @@ test('K-Means plots runner centers and cluster colors at the paused step and on 
   await checkPlot(1)
   await button(page, 'Lùi 1 bước').click()
   await checkPlot(0)
+})
+
+test('K-Means acceptance: repeat a seed and compare the final scene for one cluster and an empty cluster', async t => {
+  const sample = JSON.parse(readFileSync(new URL('../../tests/fixtures/k-means-2d.json', import.meta.url), 'utf8'))
+  const empty = JSON.parse(readFileSync(new URL('../../tests/fixtures/k-means-empty.json', import.meta.url), 'utf8'))
+  const page = await studio(t)
+  const runs = new Map()
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (!Buffer.isBuffer(payload)) return
+    const frame = decodeFrame(Uint8Array.from(payload).buffer)
+    if (!runs.has(frame.sessionId)) runs.set(frame.sessionId, [])
+    runs.get(frame.sessionId).push(frame)
+  }))
+  await page.locator('.studio-heading select').selectOption('k-means')
+  const log = page.getByRole('region', { name: 'Nhật ký K-Means' })
+  const plot = log.locator('svg[aria-busy="false"]')
+  const table = log.getByRole('table', { name: 'Tâm và nhãn cụm' })
+  const fmt = new Intl.NumberFormat('vi-VN', { maximumSignificantDigits: 7, useGrouping: false })
+  const pair = (x, y) => `(${fmt.format(x)}; ${fmt.format(y)})`
+
+  async function finalScene(dataset, expectedStep, expectedSSE) {
+    await finished(page)
+    await log.getByRole('heading', { name: 'Vòng ' + expectedStep, exact: true }).waitFor()
+    const frames = [...runs.values()].at(-1)
+    const frame = frames.at(-1)
+    assert.equal(frame.stepId, expectedStep)
+    await assertKMeansPlot(plot, frame, dataset)
+    const tensor = id => frame.tensors.find(t => t.tensorId === id).values
+    const centers = tensor(1), labels = tensor(2), sse = tensor(3)[0]
+    assert.ok(Math.abs(sse - expectedSSE) < 1e-5)
+    assert.equal(await log.locator('dd').innerText(), fmt.format(sse))
+    const rows = Array.from({ length: centers.length / 2 }, (_, id) => [
+      String(id), pair(centers[2*id], centers[2*id+1]),
+      dataset.filter((_, i) => labels[i] === id).map(([x, y]) => pair(x, y)).join(' · ') || 'Cụm rỗng',
+    ])
+    assert.deepEqual(await table.locator('tbody tr').evaluateAll(elements =>
+      elements.map(tr => [...tr.cells].map(cell => cell.textContent))), rows)
+    const regions = await plot.evaluate(svg => {
+      const cells = [...svg.querySelectorAll('.kmeans-cell')]
+      const fills = [...svg.querySelectorAll('.kmeans-point')].map(dot => {
+        const point = new DOMPoint(dot.cx.baseVal.value, dot.cy.baseVal.value)
+        return cells.filter(cell => cell.isPointInFill(point)).map(cell => getComputedStyle(cell).fill)
+      })
+      const colors = [...svg.querySelectorAll('.kmeans-center')].map(c => getComputedStyle(c).stroke)
+      const bounds = el => {
+        const { x, y, width, height } = el.getBBox()
+        return [x, y, width, height]
+      }
+      return { fills, colors, cells: cells.map(bounds), plane: bounds(svg.querySelector('.kmeans-brush > rect')) }
+    })
+    assert.equal(regions.cells.length, centers.length / 2)
+    assert.deepEqual(regions.fills, [...labels].map(label => [regions.colors[label]]))
+    if (regions.cells.length === 1) assert.deepEqual(regions.cells[0], regions.plane)
+    return frames
+  }
+
+  await button(page, 'Chạy mô hình').click()
+  const first = await finalScene(sample.dataset, 2, 22)
+  await button(page, 'Chạy mô hình').click()
+  const repeated = await finalScene(sample.dataset, 2, 22)
+  assert.notEqual(first[0].sessionId, repeated[0].sessionId)
+  const steps = frames => frames.map(({ stepId, tensors }) => [stepId, tensors])
+  assert.deepEqual(steps(repeated), steps(first))
+
+  await page.getByRole('slider', { name: 'Số cụm (K)' }).press('Home')
+  await finalScene(sample.dataset, 1, 172)
+  await page.getByRole('combobox', { name: 'Chế độ / bộ dữ liệu' }).selectOption({ label: '6 điểm · Cụm C2 rỗng' })
+  assert.equal(await page.getByRole('slider', { name: 'Số cụm (K)' }).inputValue(), '3')
+  await button(page, 'Chạy mô hình').click()
+  await finalScene(empty.dataset, 2, 26/3)
+  const lastRow = table.locator('tbody tr').nth(2)
+  assert.deepEqual(await lastRow.locator('td').allTextContents(), ['(4; 2)', 'Cụm rỗng'])
+  await page.getByRole('slider', { name: 'Lịch sử bước học' }).press('Home')
+  await log.getByRole('heading', { name: 'Khởi tạo', exact: true }).waitFor()
+  assert.equal(await lastRow.locator('td').last().innerText(), '(4; 0) · (4; 4)')
 })
 
 test('K-Means moves its Voronoi bisector with the centers and restores step zero on rewind', async t => {

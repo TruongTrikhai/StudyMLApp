@@ -1,0 +1,68 @@
+import { LessonSection } from '../../core/lesson/LessonPanel'
+import { PhaseControls, Formula, Substitution, PcaCode } from './PcaLesson'
+
+<LessonSection tab="intuition">
+
+PC1 là hướng mà đám mây trải rộng nhất. PC2 giữ được nhiều phương sai nhất trong các hướng vuông góc với PC1. Khi kéo **Tiến độ chiếu** đến 100%, mỗi điểm mất phần nhô ra khỏi mặt phẳng PC1–PC2.
+
+Hai bộ mẫu có cùng trung bình và các trục chính cùng phương. Hãy đổi **Chế độ / bộ dữ liệu** rồi chạy lại để so sánh.
+
+<table className="pca-compare" aria-label="So sánh phương sai của hai bộ điểm">
+  <thead><tr><th>Bộ 8 điểm</th><th>PC1–PC2 giữ lại</th><th>PC3 bị bỏ</th></tr></thead>
+  <tbody>
+    <tr><th scope="row">Một hướng biến thiên chính</th><td>99,2%</td><td>0,8%</td></tr>
+    <tr><th scope="row">Phân tán theo ba hướng</th><td>80%</td><td>20%</td></tr>
+  </tbody>
+</table>
+
+Ở bộ thứ hai, các điểm trải rộng hơn theo phương vuông góc với mặt phẳng. Mở **Toán học** và chọn **Tỷ lệ phương sai** để xem các đoạn bị loại khi chiếu.
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+<PhaseControls />
+
+<Formula phase="center">
+
+$$
+\mu=\frac1n\sum_i x_i,\qquad u_i=x_i-\mu
+$$
+
+Trừ trung bình theo từng tọa độ. Mũi tên từ $\mu$ đến điểm gốc biểu diễn $u_i$. Chọn điểm khác trong cảnh để xem phép trừ thay đổi.
+
+</Formula>
+
+<Formula phase="project">
+
+$$
+z_{ij}=u_i\cdot v_j,\qquad \hat x_i=\mu+z_{i1}v_1+z_{i2}v_2
+$$
+
+Cặp $(z_{i1},z_{i2})$ là tọa độ 2D trong cơ sở PC1–PC2. Cộng hai thành phần này vào trung bình để tìm vị trí vòng tím trong không gian 3D. Đoạn từ điểm gốc tới vòng tím dài $|z_{i3}|$.
+
+Nếu đảo chiều một trục, mọi tọa độ chiếu trên trục đó cũng đổi dấu. Vị trí hình chiếu trong không gian vẫn như cũ.
+
+</Formula>
+
+<Formula phase="variance">
+
+$$
+\lambda_j=\frac{\sum_i z_{ij}^2}{n-1},\qquad R_2=\frac{\lambda_1+\lambda_2}{\lambda_1+\lambda_2+\lambda_3}
+$$
+
+$R_2$ là phần phương sai của cả đám mây được giữ lại. Bình phương độ dài mỗi đoạn tím rồi cộng lại và chia cho $n-1$ sẽ cho $\lambda_3$, phương sai bị bỏ dọc theo PC3.
+
+</Formula>
+
+<Substitution />
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+<PhaseControls />
+<PcaCode />
+<Substitution />
+
+</LessonSection>

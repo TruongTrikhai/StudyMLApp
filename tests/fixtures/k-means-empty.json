@@ -1,0 +1,8 @@
+{
+  "type": "START",
+  "session_id": 1,
+  "algo_id": "k-means",
+  "seed": 35,
+  "params": { "k": 3, "max_iter": 100 },
+  "dataset": [[1, 1], [4, 0], [2, 5], [4, 5], [2, 0], [4, 4]]
+}

@@ -1,7 +1,12 @@
 import sample from '../../../../tests/fixtures/k-means-2d.json'
+import emptyCluster from '../../../../tests/fixtures/k-means-empty.json'
 import type { Preset } from '../../registry'
 
-export default [{
-  name: 'Bộ điểm K-Means 2D',
-  dataset: sample.dataset, params: { ...sample.params, trace: 'assignments' }, seed: sample.seed, camera: 'fit',
-}] satisfies Preset[]
+function preset(name: string, { dataset, params, seed }: typeof sample): Preset {
+  return { name, dataset, params: { ...params, trace: 'assignments' }, seed, camera: 'fit' }
+}
+
+export default [
+  preset('Bộ điểm K-Means 2D', sample),
+  preset('6 điểm · Cụm C2 rỗng', emptyCluster),
+]

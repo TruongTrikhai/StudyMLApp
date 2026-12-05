@@ -48,6 +48,7 @@ Chọn một thuật toán trong danh mục, chọn chế độ rồi bấm **Ch
 | Support Vector Machine (SVM) | So sánh kernel tuyến tính và RBF trên cùng bộ điểm hai vầng trăng. Vòng bao đánh dấu vectơ hỗ trợ. Thả slider **Gamma (γ)** ở chế độ RBF để tính lại biên và hai lề. Chọn **3D** để xoay mặt điểm quyết định bằng chuột. |
 | Decision Tree (CART) | Theo các nhánh **Đúng** và **Sai** để đọc lớp dự đoán ở lá. Trên bộ 12 điểm, chọn **Nút 2** để xem điều kiện `x₂ ≤ 1` và 6 mẫu đi qua. Chọn **Lá 4** để xem dự đoán lớp 2 và 2 mẫu đi tới lá. |
 | K-Means | Đổi **Số cụm (K)**, nhập **Seed khởi tạo** hoặc kéo trên hình để thêm điểm. Mở **Toán học** hay **Giả mã** để xem cách mô hình gán điểm và tính tâm mới. |
+| PCA | Chọn điểm trong cảnh 3D và mở **Toán học** để theo dõi phép định tâm, phép chiếu và tỷ lệ phương sai. So sánh hai bộ 8 điểm để thấy khi nào mặt phẳng PC1–PC2 giữ lại 99,2% hoặc 80% phương sai. |
 
 Trong **Decision Tree (CART)**, chọn **12 điểm · 3 lớp** rồi giảm **Độ sâu tối đa** từ 2 xuống 1. Vùng phía trên bên phải nhập vào vùng dự đoán lớp 1. Hai chấm lớp 2 vẫn giữ màu theo nhãn thật, nên số điểm đúng giảm từ 12/12 xuống 10/12. Bấm **3D** trong **Vùng quyết định** rồi kéo để xoay và xem phạm vi của từng mặt cắt.
 
@@ -107,6 +108,53 @@ Với bộ mặc định, ở bước khởi tạo tâm cụm 0 là `(0, -1)` v�
 | Vòng 2 | (1, 0) | (11, 0) | 0, 0, 0, 1, 1, 1 | 22 |
 
 Mỗi bước gửi tâm `f32[K,2]` trong tensor 1, nhãn cụm đánh số từ 0 theo thứ tự đầu vào `f32[N]` trong tensor 2 và SSE `f32[1]` trong tensor 3. Bài học gửi thêm `params.trace = "assignments"` để nhận tensor 4 từ vòng 1. Tensor này chứa nhãn của vòng trước, dùng để tính các tâm hiện tại. Runner dừng khi nhãn giữ nguyên sau một vòng hoặc đạt `max_iter`. [Lệnh START với bộ 6 điểm và seed cố định](./tests/fixtures/k-means-2d.json)
+
+### Nghiệm thu K-Means
+
+Trong **Chế độ / bộ dữ liệu**, chọn bộ điểm rồi làm theo bảng. Có thể đối chiếu màu các điểm và vị trí các vòng tròn trên hình với bảng **Tâm và nhãn cụm**.
+
+| Trường hợp | Thao tác trong Studio | Kết quả ở bước cuối |
+| --- | --- | --- |
+| Lặp lại cùng seed | Chọn **Bộ điểm K-Means 2D**, giữ K = 2 và seed 35. Bấm **Chạy mô hình** hai lần, chờ mỗi lần hoàn thành. | Hai phiên cho cùng tâm, nhãn và SSE ở cả ba bước. Vòng 2 có tâm (1, 0) và (11, 0), SSE = 22. |
+| Một cụm | Trên cùng bộ điểm, kéo **Số cụm (K)** xuống 1. | Cả sáu điểm thuộc C0. Vòng 1 có tâm (6, 0), SSE = 172 và một vùng Voronoi phủ toàn mặt phẳng đang vẽ. |
+| Cụm mất hết điểm | Chọn **6 điểm · Cụm C2 rỗng**, bấm **Chạy mô hình** rồi tua qua các vòng. | Khi khởi tạo, C2 chứa (4, 0) và (4, 4). Ở vòng 1, C2 chuyển đến (4, 2) rồi cả hai điểm được gán sang cụm khác. Ở vòng 2, tâm C2 vẫn ở (4, 2), vùng của nó không chứa điểm dữ liệu và SSE toàn bộ mô hình bằng 26/3 ≈ 8,666667. |
+
+### Đối chiếu PCA trên 8 điểm 3D
+
+Hai bộ mẫu có cùng trung bình `(4; −2; 3)` và các trục chính cùng phương. PC1 song song với vectơ `(2; 2; 1)`. Nếu đảo chiều một trục, cột tọa độ chiếu tương ứng cũng đổi dấu. Trong **Chế độ / bộ dữ liệu**, chọn từng bộ rồi bấm **Chạy mô hình**. [Bộ một hướng biến thiên chính](./tests/fixtures/pca-3d.json) · [Bộ phân tán theo ba hướng](./tests/fixtures/pca-volume.json)
+
+| Bộ 8 điểm | PC1 | PC2 | Giữ lại trên mặt phẳng | Bỏ theo PC3 |
+| --- | ---: | ---: | ---: | ---: |
+| Một hướng biến thiên chính | 96% | 3,2% | 99,2% | 0,8% |
+| Phân tán theo ba hướng | 51,2% | 28,8% | 80% | 20% |
+
+Trong **Toán học**, chọn **Định tâm** rồi bấm một điểm để xem vectơ từ μ đến điểm gốc. Chọn **Phép chiếu** để xem tọa độ 2D của điểm và vị trí hình chiếu trong không gian 3D. Chọn **Tỷ lệ phương sai** để xem các đoạn vuông góc từ cả tám điểm đến mặt phẳng. Tổng bình phương độ dài các đoạn này chia cho 7 là phương sai bị bỏ theo PC3. Thẻ **Giả mã** đánh dấu dòng tương ứng với phép tính đang chọn.
+
+Trong cảnh **Mặt phẳng chiếu PC1–PC2**, ba mũi tên xuất phát từ trung bình mẫu. Bấm một chấm hoặc chọn **Điểm đang xét**. Chấm cam đánh dấu vị trí hiện tại của điểm, vòng tím đánh dấu hình chiếu của nó. Kéo trên cảnh để xoay, cuộn để thu phóng.
+
+Kéo **Tiến độ chiếu** từ 0% đến 100% hoặc bấm **Phát phép chiếu** để xem cả đám mây di chuyển vuông góc tới mặt phẳng. Bạn có thể tạm dừng, kéo ngược hoặc dùng phím Home và End khi thanh kéo đang được chọn. Với **Điểm 1** của bộ **Một hướng biến thiên chính**, hãy đối chiếu ba vị trí trong hệ trục x, y, z.
+
+| Tiến độ | Vị trí hiện tại | Khoảng cách còn lại |
+| --- | --- | --- |
+| 0% | `(0; −4,5; −2)` | 1,5 |
+| 50% | `(−0,5; −4,25; −1,5)` | 0,75 |
+| 100% | `(−1; −4; −1)` | 0 |
+
+Runner gửi một frame ở bước 0, gồm năm tensor `f32` theo thứ tự sau.
+
+| ID | Kích thước | Giá trị |
+| --- | --- | --- |
+| 1 | `[3]` | Trung bình theo x, y, z |
+| 2 | `[3,3]` | Mỗi hàng là một vectơ đơn vị theo thứ tự PC1, PC2, PC3 |
+| 3 | `[3]` | Phương sai mẫu trên mỗi trục, tính với mẫu số N − 1 |
+| 4 | `[3]` | Tỷ lệ phương sai của mỗi trục, từ 0 đến 1. Cả ba bằng 0 khi mọi điểm trùng nhau. |
+| 5 | `[N,3]` | Tọa độ theo PC1, PC2, PC3 sau khi định tâm, giữ thứ tự điểm đầu vào |
+
+Để đối chiếu với scikit-learn trên cả hai bộ mẫu và một đám mây ngẫu nhiên có seed cố định, chạy từ thư mục dự án.
+
+```shell
+uv run --directory backend --locked python -m unittest discover -s tests -p test_pca.py -v
+```
 
 ### Kiểm tra cây phân loại CART
 

@@ -10,7 +10,8 @@ from app.protocol import DType
 from app.runners import load_runner
 
 
-SAMPLE = json.loads((Path(__file__).resolve().parents[2] / "tests/fixtures/k-means-2d.json").read_text())
+FIXTURES = Path(__file__).resolve().parents[2] / "tests/fixtures"
+SAMPLE = json.loads((FIXTURES / "k-means-2d.json").read_text())
 DATA, PARAMS = SAMPLE["dataset"], SAMPLE["params"]
 Runner = load_runner(SAMPLE["algo_id"])
 
@@ -79,6 +80,34 @@ class KMeansTests(unittest.TestCase):
             np.testing.assert_array_equal(centers, [[4, 3], [4, 3]])
             np.testing.assert_array_equal(labels, [0, 0])
             np.testing.assert_array_equal(sse, [0])
+
+    def test_one_cluster_moves_to_the_mean_with_total_squared_distance_172(self):
+        initial, final = self.runner.steps(DATA, {"k": 1})
+        for tensors in (initial, final):
+            centers, labels, sse = unpack(tensors)
+            self.assertTrue(np.isfinite(centers).all())
+            np.testing.assert_array_equal(labels, np.zeros(len(DATA)))
+            np.testing.assert_allclose(sse, [np.square(DATA - centers[0]).sum()])
+        centers, _, sse = unpack(final)
+        np.testing.assert_array_equal(centers, [[6, 0]])
+        np.testing.assert_array_equal(sse, [172])
+
+    def test_cluster_becomes_empty_then_keeps_its_previous_center(self):
+        sample = json.loads((FIXTURES / "k-means-empty.json").read_text())
+        points = np.asarray(sample["dataset"])
+        runner = Runner(Event(), seed=sample["seed"])
+        initial, reassigned, final = [unpack(tensors) for tensors in runner.steps(points.tolist(), sample["params"])]
+        for centers, labels, sse in (initial, reassigned, final):
+            self.assertTrue(np.isfinite(centers).all())
+            selected = centers[labels.astype(int)]
+            np.testing.assert_allclose(sse, [np.square(points - selected).sum()], rtol=1e-6)
+        np.testing.assert_array_equal(initial[1], [0, 2, 0, 0, 1, 2])
+        np.testing.assert_array_equal(reassigned[1], [1, 1, 0, 0, 1, 0])
+        np.testing.assert_array_equal(reassigned[0][2], [4, 2])
+        np.testing.assert_array_equal(final[0][2], reassigned[0][2])
+        np.testing.assert_array_equal(final[1], reassigned[1])
+        np.testing.assert_allclose(final[0], [[10/3, 14/3], [7/3, 1/3], [4, 2]])
+        np.testing.assert_allclose(final[2], [26/3])
 
     def test_cancellation_and_invalid_inputs(self):
         steps = self.runner.steps(DATA, PARAMS)
