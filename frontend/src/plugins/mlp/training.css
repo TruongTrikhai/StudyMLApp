@@ -25,6 +25,16 @@
 .fold-readout { font-size: .9rem; }
 .fold-readout output { display: block; font-variant-numeric: tabular-nums; }
 
+.mlp-formulas { display: grid; gap: 4px; }
+.mlp-formula { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px;
+  padding: 6px 8px; background: #f6f9f7; color: #294d40; border: 1px solid #d1dfd6;
+  border-left: 3px solid transparent; border-radius: 4px; font: inherit; text-align: left; }
+.mlp-formula[aria-pressed=true] { background: #e8f3eb; border-left-color: #20795e; font-weight: 650; }
+.mlp-example { margin-top: 12px; padding: 8px 12px; }
+.mlp-example p { margin: 4px 0 8px; }
+.mlp-example p:last-child { margin-bottom: 0; }
+.mlp-substitution { color: #205a47; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
 @media (max-width: 600px) {
   .mlp-training { padding: 8px 0; }
   .fold-orientation { font-size: 14px; }

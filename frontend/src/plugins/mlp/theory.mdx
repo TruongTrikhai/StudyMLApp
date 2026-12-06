@@ -1,25 +1,42 @@
 import { LessonSection } from '../../core/lesson/LessonPanel'
+import { LayerFormula, WorkedPoint, LayerCode } from './MlpLesson'
 
 <LessonSection tab="intuition">
 
 In this XOR dataset, a point belongs to class 1 when its two coordinates have opposite signs. No single straight line separates the four quadrants. The network learns four hidden features before producing one score per point.
 
-Pause or rewind to compare the loss and layer outputs at the same epoch. Epoch 0 shows the seeded network before training.
+Follow a grid line from **Standardized input** to **Hidden · affine**. The weights can tilt or stretch it, and the bias shifts it. Through **Tanh · activation**, the parts near saturation move closer together. This bend lets a single output score separate opposite corners of XOR.
+
+Start the XOR run, press **Pause**, and choose point **#7** in **Layer space**. Open **Math** and switch between the hidden and tanh formulas. The point and epoch stay fixed while you compare the two grids. Epoch 0 shows the seeded network before training.
 
 </LessonSection>
 
 <LessonSection tab="math">
 
-The network standardizes each input coordinate, applies a linear layer and a tanh activation, then combines the four hidden features into a logit. A nonnegative logit predicts class 1.
+Select a formula to see its grid and the calculation for the selected point. The hidden and tanh views plot the first two units in 2D or the first three in 3D.
 
-Training minimizes mean binary cross-entropy. A confidently wrong logit contributes more loss than an uncertain one.
+<div className="mlp-formulas" role="group" aria-label="Layer formulas">
+  <LayerFormula stage="input">$x_j=(r_j-\mu_j)/s_j$</LayerFormula>
+  <LayerFormula stage="hidden">$h=Wx+b$</LayerFormula>
+  <LayerFormula stage="tanh">$a_j=\tanh(h_j)$</LayerFormula>
+  <LayerFormula stage="output">$\ell=v^\mathsf{T}a+c$</LayerFormula>
+</div>
+
+<WorkedPoint />
 
 </LessonSection>
 
 <LessonSection tab="code">
 
-1. Initialize the two linear layers from the preset seed and record epoch 0.
-2. Compute the full-batch loss, backpropagate, and update the weights with Adam.
-3. At each recording interval and at the final epoch, save the loss and all three layer outputs using the current weights.
+<ol className="code-lines">
+  <LayerCode stage="input">Standardize the two inputs with the training means and scales.</LayerCode>
+  <LayerCode stage="hidden">Apply four affine maps to each point. Each unit takes a weighted sum and adds its own bias.</LayerCode>
+  <LayerCode stage="tanh">Apply tanh separately to each hidden coordinate.</LayerCode>
+  <LayerCode stage="output">Combine the four activations into one logit. Predict class 1 when the logit is at least zero.</LayerCode>
+</ol>
+
+At epoch 0 the weights come from the preset seed. Each training epoch applies one Adam update using mean binary cross-entropy across all points. At a recorded epoch, save the updated weights and activations. The grid uses those same weights.
+
+<WorkedPoint />
 
 </LessonSection>

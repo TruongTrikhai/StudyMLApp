@@ -1,15 +1,10 @@
 import { useMemo, useState } from 'react'
 import ActivationHeatmap, { type Activation } from '../../ActivationHeatmap'
 import { fitPointPlane, PlaneAxes } from '../../core/scene/FeaturePlane'
-import { foldingGrid, projectPoint, type FoldGeometry, type FoldStage } from './folding'
-
-const stages: FoldStage[] = ['hidden', 'tanh', 'output', 'input']
-const labels = {
-  input: 'Standardized input', hidden: 'Hidden · affine', tanh: 'Tanh · activation', output: 'Output · logit',
-}
+import { foldingGrid, projectPoint, type FoldGeometry } from './folding'
+import { coordinate, labels, stages, useMlp } from './MlpContext'
 const symbols = { input: 'x', hidden: 'h', tanh: 'a', output: 'ℓ' }
 const subscripts = ['₁', '₂', '₃']
-const coordinate = new Intl.NumberFormat('en-US', { maximumFractionDigits: 5 })
 
 function Orientation({ angle, symbol }: { angle: number; symbol: string }) {
   return <g className="fold-orientation" transform="translate(34 233)">
@@ -26,11 +21,11 @@ function Orientation({ angle, symbol }: { angle: number; symbol: string }) {
 export default function LayerSpace({ geometry, layers, dataset }: {
   geometry: FoldGeometry; layers: Activation[]; dataset: number[][]
 }) {
-  const [selectedLayer, setLayer] = useState(0)
-  const [point, setPoint] = useState(0)
+  const { stage, selectStage, point, selectPoint } = useMlp()
+  const selectedLayer = stages.indexOf(stage)
   const [use3d, setUse3d] = useState(false)
   const [rotation, setRotation] = useState(35)
-  const stage = stages[selectedLayer], symbol = symbols[stage]
+  const symbol = symbols[stage]
   const activation = layers[selectedLayer].activation
   const width = activation.shape[1]
   const vectors = useMemo(() => Array.from({ length: activation.shape[0] }, (_, row) =>
@@ -50,10 +45,10 @@ export default function LayerSpace({ geometry, layers, dataset }: {
     <figure className="mlp-fold" aria-label="Layer space">
       <figcaption>Layer space</figcaption>
       <div className="fold-controls">
-        <label>Activation layer <select value={selectedLayer} onChange={e => setLayer(Number(e.target.value))}>
+        <label>Activation layer <select value={selectedLayer} onChange={e => selectStage(stages[Number(e.target.value)])}>
           {[3, 0, 1, 2].map(i => <option key={i} value={i}>{labels[stages[i]]}</option>)}
         </select></label>
-        <label>Training point <select value={point} onChange={e => setPoint(Number(e.target.value))}>
+        <label>Training point <select value={point} onChange={e => selectPoint(Number(e.target.value))}>
           {dataset.map(([x, y], i) => <option key={i} value={i}>#{i + 1} ({x}, {y})</option>)}
         </select></label>
         {width >= 3 && <label>Projection <select value={use3d ? '3D' : '2D'} onChange={e => setUse3d(e.target.value === '3D')}>
@@ -68,7 +63,7 @@ export default function LayerSpace({ geometry, layers, dataset }: {
         {stage === 'output' && <line className="fold-threshold" x1={plane.px(0)} x2={plane.px(0)} y1={plane.top} y2={plane.bottom} />}
         <g className="fold-grid">{plot.paths.map((points, i) => <polyline key={i} points={points} />)}</g>
         {plot.dots.map(([x, y], i) => <g key={i} className="fold-point" transform={`translate(${plane.px(x)} ${plane.py(y)})`}
-          onClick={() => setPoint(i)}>
+          onClick={() => selectPoint(i)}>
           <title>Point {i + 1}, class {dataset[i][2]}</title>
           <circle r="7" fill="transparent" />
           {dataset[i][2] === 0 ? <circle className="fold-class-0" r="3.8" />
@@ -80,7 +75,7 @@ export default function LayerSpace({ geometry, layers, dataset }: {
         {stage === 'output' && <span>Dashed line · logit 0</span>}
       </div>
       <div className="fold-readout">Point {point + 1} · {labels[stage]}{' '}
-        <output aria-label="Selected point coordinates" title={selected.join(', ')}>({selected.map(v => coordinate.format(v)).join(', ')})</output>
+        <output aria-label="Selected point coordinates" title={selected.join(', ')}>({selected.map(coordinate).join(', ')})</output>
       </div>
     </figure>
     <ActivationHeatmap layers={layers} selectedLayer={selectedLayer} />

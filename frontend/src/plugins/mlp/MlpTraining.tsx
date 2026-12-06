@@ -1,32 +1,10 @@
-import { useMemo } from 'react'
 import ActivationHeatmap from '../../ActivationHeatmap'
-import type { Frame, SceneProps } from '../../registry'
+import type { SceneProps } from '../../registry'
+import { useMlp } from './MlpContext'
 import LayerSpace from './LayerSpace'
 import './training.css'
 
-const layerNames = ['hidden', 'tanh', 'output']
-
-function readCheckpoint(frame: Frame, samples: number) {
-  const trace = frame.tensors.find(t => t.tensorId === 0)
-  if (!(trace?.values instanceof Float32Array) || trace.shape.length !== 2
-    || trace.shape[0] !== frame.stepId + 1 || trace.shape[1] !== 2) return null
-  const layers = []
-  for (const [i, name] of layerNames.entries()) {
-    const activation = frame.tensors.find(t => t.tensorId === i + 1)
-    if (activation?.dtype !== 'f32' || activation.shape.length !== 2
-      || activation.shape[0] !== samples || activation.shape[1] !== (i === 2 ? 1 : 4)) return null
-    layers.push({ name, call: 1, activation })
-  }
-  // Older checkpoints contain only the loss trace and the three captured layers.
-  if (frame.tensors.length === 4) return { history: trace.values, layers, geometry: null }
-  const matrix = (id: number, rows: number, cols: number) => frame.tensors.find(t =>
-    t.tensorId === id && t.dtype === 'f32' && t.shape.length === 2 && t.shape[0] === rows && t.shape[1] === cols)
-  const inputs = matrix(4, samples, 2)
-  const hidden = matrix(5, 4, 3)?.values, output = matrix(6, 1, 5)?.values
-  if (!inputs || !(hidden instanceof Float32Array) || !(output instanceof Float32Array)) return null
-  layers.push({ name: 'input', call: 1, activation: inputs })
-  return { history: trace.values, layers, geometry: { inputs, hidden, output } }
-}
+export { Provider } from './MlpContext'
 
 function LossPlot({ history, epochs }: { history: Float32Array; epochs: number }) {
   const width = 280, height = 128, left = 45, right = width - 10, top = 12, bottom = height - 24
@@ -52,7 +30,7 @@ function LossPlot({ history, epochs }: { history: Float32Array; epochs: number }
 }
 
 export default function MlpTraining({ frame, preset }: SceneProps) {
-  const checkpoint = useMemo(() => frame && readCheckpoint(frame, preset.dataset.length), [frame, preset.dataset.length])
+  const { checkpoint } = useMlp()
   if (!frame) return <p>Run the model to see its loss and layer activations.</p>
   if (!checkpoint) return <p role="alert">Invalid MLP checkpoint.</p>
   const { history, layers, geometry } = checkpoint
@@ -60,7 +38,7 @@ export default function MlpTraining({ frame, preset }: SceneProps) {
   const correct = preset.dataset.filter((point, i) => Number(logits[i] >= 0) === point[2]).length
   return <section className="mlp-training" aria-label="MLP training checkpoint">
     <dl className="metrics">
-      <div><dt>Epoch</dt><dd>{history[history.length - 2]}</dd></div>
+      <div><dt>Epoch</dt><dd>{checkpoint.epoch}</dd></div>
       <div><dt>Binary cross-entropy</dt><dd>{history[history.length - 1].toFixed(5)}</dd></div>
       <div><dt>Correct predictions</dt><dd>{correct}/{preset.dataset.length}</dd></div>
     </dl>
