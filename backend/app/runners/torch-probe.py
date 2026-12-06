@@ -21,6 +21,9 @@ class Runner(BaseRunner):
         if self.cancel_event.is_set():
             return
         points = points_2d.validate_python(dataset)
+        encoding = params.get("activation_encoding", "f32")
+        if encoding not in ("f32", "u8"):
+            raise ValueError("Activation encoding must be f32 or u8.")
         device = select_device(params.get("device", "auto"))
         with torch.inference_mode():
             inputs = torch.tensor(points, dtype=torch.float32, device=device)
@@ -32,7 +35,7 @@ class Runner(BaseRunner):
             ])).to_empty(device=device).eval()
             model.hidden.weight.copy_(inputs.new_tensor([[1, 0], [0, 1], [1, 1]]))
             model.output.weight.copy_(inputs.new_tensor([[1, 2, -1]]))
-            with capture_activations(model) as calls:
+            with capture_activations(model, quantize=encoding == "u8") as calls:
                 output = model(inputs)
 
         if self.cancel_event.is_set():

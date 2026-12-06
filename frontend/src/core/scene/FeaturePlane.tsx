@@ -36,7 +36,9 @@ function ticks(low: number, high: number) {
   return Array.from({ length: end - start + 1 }, (_, i) => (start + i) * step)
 }
 
-export function PlaneAxes({ plane, grid = false }: { plane: ReturnType<typeof featurePlane>; grid?: boolean }) {
+export function PlaneAxes({ plane, grid = false, xLabel = 'x₁', yLabel = 'x₂' }: {
+  plane: ReturnType<typeof featurePlane>; grid?: boolean; xLabel?: string; yLabel?: string
+}) {
   const { bounds, left, right, top, bottom, px, py } = plane
   return <>
     <g className="plane-ticks">
@@ -44,11 +46,11 @@ export function PlaneAxes({ plane, grid = false }: { plane: ReturnType<typeof fe
         {grid && <line className="plane-grid" x1={px(t)} x2={px(t)} y1={top} y2={bottom} />}
         <line x1={px(t)} x2={px(t)} y1={bottom} y2={bottom+4} /><text x={px(t)} y={bottom+16} textAnchor="middle">{format.format(t)}</text>
       </g>)}
-      {ticks(bounds.ymin, bounds.ymax).map(t => <g className="plane-y-tick" key={t}>
+      {yLabel && ticks(bounds.ymin, bounds.ymax).map(t => <g className="plane-y-tick" key={t}>
         {grid && <line className="plane-grid" x1={left} x2={right} y1={py(t)} y2={py(t)} />}
         <line x1={left-4} x2={left} y1={py(t)} y2={py(t)} /><text x={left-7} y={py(t)+4} textAnchor="end">{format.format(t)}</text>
       </g>)}
     </g>
-    <g className="plane-axis-label"><text x={right} y={bottom+25}>x₁</text><text x={left-17} y={top-7}>x₂</text></g>
+    <g className="plane-axis-label"><text x={right} y={bottom+25}>{xLabel}</text><text x={left-17} y={top-7}>{yLabel}</text></g>
   </>
 }

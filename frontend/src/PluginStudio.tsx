@@ -79,7 +79,7 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
 
   useLayoutEffect(() => {
     session.current = new LiveSession(plugin.id, initialPreset.dataset, (next, message) => {
-      if (next === 'connecting' && lastFrame.current) {
+      if ((next === 'connecting' || next === 'cancelled') && lastFrame.current) {
         lastFrame.current = null
         selectedTarget.current = null
         setTarget(null)

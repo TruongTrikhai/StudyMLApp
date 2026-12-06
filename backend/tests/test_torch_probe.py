@@ -41,6 +41,18 @@ class TorchProbeTests(unittest.TestCase):
                 values = [np.frombuffer(t.payload, "<f4").reshape(t.shape).tolist() for t in tensors]
                 self.assertEqual(values, [[[2, 1, 3], [-1, 3, 2]], [[2, 1, 3], [0, 3, 2]], [[1], [4]]])
 
+    def test_heatmap_bytes_preserve_shape_range_and_row_order(self):
+        def activations(points):
+            frame, = Runner(Event()).steps(points, {"device": "cpu", "activation_encoding": "u8"})
+            return [(t.dtype, t.shape, t.minmax, list(t.payload)) for t in frame[1:]]
+
+        self.assertEqual(activations(SAMPLE), [
+            (DType.U8, (2, 3), (-1, 3), [191, 128, 255, 0, 255, 191]),
+            (DType.U8, (2, 3), (0, 3), [170, 85, 255, 0, 255, 170]),
+            (DType.U8, (2, 1), (1, 4), [0, 255]),
+        ])
+        self.assertEqual(activations([[0, 0]])[-1], (DType.U8, (1, 1), (0, 0), [0]))
+
     def test_shared_layer_and_in_place_activation(self):
         shared = nn.Identity()
         model = nn.Sequential(shared, nn.ReLU(inplace=True), shared)

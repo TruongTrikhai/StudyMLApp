@@ -1,0 +1,31 @@
+.mlp-training { padding: 16px; }
+.mlp-loss { margin: 16px 0 0; }
+.mlp-loss figcaption { font-weight: 650; }
+.mlp-loss svg { display: block; width: 100%; max-width: 28rem; height: auto; }
+
+.mlp-fold { margin: 20px 0 0; }
+.mlp-fold figcaption { font-weight: 650; margin-bottom: 10px; }
+.fold-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.fold-controls label { display: grid; gap: 3px; max-width: 100%; font-size: .85rem; }
+.fold-controls select { font: inherit; max-width: 100%; padding: 4px; }
+.fold-controls input { max-width: 100%; }
+.mlp-fold svg { display: block; margin-top: 8px; width: 100%; height: auto; background: #f7faf7; border-radius: 6px; }
+.fold-grid { fill: none; stroke: #75a599; stroke-width: 1; }
+.fold-grid polyline:nth-child(even) { stroke: #a4bcaa; }
+.fold-orientation { font-size: 10px; fill: #345349; }
+.fold-orientation line { stroke: #526e64; }
+.fold-threshold { stroke: #465a52; stroke-dasharray: 4 4; }
+.fold-point { cursor: pointer; }
+.fold-class-0 { fill: #276e81; stroke: white; }
+.fold-class-1 { fill: #a9492c; stroke: white; }
+.fold-selected { fill: none; stroke: #1c3028; stroke-width: 2; pointer-events: none; }
+.fold-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 6px 0; font-size: .8rem; }
+.fold-legend span:first-child { color: #276e81; }
+.fold-legend span:nth-child(2) { color: #a9492c; }
+.fold-readout { font-size: .9rem; }
+.fold-readout output { display: block; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 600px) {
+  .mlp-training { padding: 8px 0; }
+  .fold-orientation { font-size: 14px; }
+}

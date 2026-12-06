@@ -44,6 +44,233 @@ test('PyTorch reports the executing device and one activation per layer on each 
   }
 })
 
+test('activation heatmap shows the PyTorch matrices on a shared color scale', async t => {
+  const page = await studio(t)
+  await button(page, 'Check PyTorch').click()
+  const layer = page.getByRole('combobox', { name: 'Activation layer' })
+  await layer.waitFor({ timeout: 60000 })
+  const canvas = page.locator('.heatmap-plane canvas')
+  for (const [index, name, matrix] of [
+    ['0', 'hidden', [[2, 1, 3], [-1, 3, 2]]],
+    ['1', 'relu', [[2, 1, 3], [0, 3, 2]]],
+    ['2', 'output', [[1], [4]]],
+  ]) {
+    await layer.selectOption(index)
+    await page.getByRole('img', { name: new RegExp('^' + name + ' activation heatmap') }).waitFor()
+    assert.deepEqual(await page.locator('.heatmap-scale span').allTextContents(), ['-1', '4'])
+    const pixels = await canvasPixels(canvas)
+    const rgb = await pixels.evaluate(({ width, height, data }, cols) => {
+      const cells = []
+      for (let row = 0; row < 2; row++) for (let col = 0; col < cols; col++) {
+        const x = Math.floor((col + 0.5) * width / cols), y = Math.floor((row + 0.5) * height / 2)
+        cells.push([...data.subarray(4 * (y * width + x), 4 * (y * width + x) + 3)])
+      }
+      return cells
+    }, matrix[0].length)
+    await pixels.dispose()
+    // Reference colors for integer values -1 through 4 on the shared scale.
+    const colors = [[31, 50, 103], [33, 89, 117], [35, 128, 130], [79, 161, 132], [164, 190, 122], [249, 218, 112]]
+    matrix.flat().forEach((value, i) => assert.ok(rgb[i].every((v, c) => Math.abs(v - colors[value + 1][c]) <= 2),
+      name + ' cell ' + i + ' has RGB ' + rgb[i]))
+  }
+})
+
+test('tensor scene samples the selected channel and releases its GPU textures', async t => {
+  const page = await studio(t)
+  const result = await page.evaluate(async () => {
+    const { mountTensorScene, tensorRange } = await import('/src/core/scene/tensorScene.ts')
+    const host = document.createElement('div')
+    document.body.append(host)
+    const scene = mountTensorScene(host)
+    const gl = host.querySelector('canvas').getContext('webgl2')
+    const created = [], deleted = new Set()
+    const create = gl.createTexture.bind(gl), remove = gl.deleteTexture.bind(gl)
+    gl.createTexture = () => {
+      const handle = create()
+      created.push(handle)
+      return handle
+    }
+    gl.deleteTexture = tex => { deleted.add(tex); remove(tex) }
+    const frames = []
+    function read(tensor, channel, range) {
+      scene.draw(tensor, channel, range, 'Reference matrix')
+      const w = gl.drawingBufferWidth, h = gl.drawingBufferHeight
+      const pixels = new Uint8Array(w * h * 4)
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      const cells = []
+      for (let y = h - 1; y >= 0; y--) for (let x = 0; x < w; x++) {
+        const i = 4 * (y * w + x)
+        cells.push([...pixels.subarray(i, i + 3)])
+      }
+      frames.push(cells)
+    }
+    const packed = { shape: [2, 2, 3], dtype: 'u8', minmax: [-1, 1],
+      values: new Uint8Array([0, 255, 0, 255, 0, 255, 255, 255, 0, 0, 0, 255]) }
+    read(packed, 0, [-1, 3])
+    const first = created.at(-1)
+    read(packed, 1, [-1, 3])
+    const releasedOnSwitch = deleted.has(first) && !gl.isTexture(first)
+    const half = { shape: [1, 3], dtype: 'u16', values: new Uint16Array([0xbc00, 0x3c00, 0x4200]) }
+    read(half, 0, tensorRange(half))
+    const floats = { shape: [1, 3], dtype: 'f32', values: new Float32Array([3, -1, 1]) }
+    read(floats, 0, tensorRange(floats))
+    const constant = { shape: [1, 2], dtype: 'f32', values: new Float32Array([7, 7]) }
+    read(constant, 0, tensorRange(constant))
+    scene.dispose()
+    const releasedOnExit = created.length >= 5 && created.every(tex => deleted.has(tex)) && !host.childElementCount
+    host.remove()
+    return { frames, releasedOnSwitch, releasedOnExit }
+  })
+  const low = [31, 50, 103], mid = [36, 147, 137], high = [249, 218, 112]
+  assert.deepEqual(result.frames, [
+    [low, mid, low, mid, low, mid], [mid, mid, low, low, low, mid], [low, mid, high], [high, low, mid], [mid, mid],
+  ])
+  assert.ok(result.releasedOnSwitch)
+  assert.ok(result.releasedOnExit)
+})
+
+test('MLP records matching losses and activations, then clears and reproduces a cancelled run', async t => {
+  const page = await studio(t)
+  const runs = new Map()
+  page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
+    if (!Buffer.isBuffer(payload)) return
+    const frame = decodeFrame(Uint8Array.from(payload).buffer)
+    if (!runs.has(frame.sessionId)) runs.set(frame.sessionId, [])
+    runs.get(frame.sessionId).push(frame)
+  }))
+  await page.locator('.studio-heading select').selectOption('mlp')
+  const model = page.getByRole('region', { name: 'Multilayer Perceptron (MLP)', exact: true })
+  const result = page.getByRole('region', { name: 'MLP training checkpoint' })
+  const layer = result.getByRole('combobox', { name: 'Activation layer' })
+  const epoch = result.locator('dt').filter({ hasText: /^Epoch$/ }).locator('+ dd')
+  const losses = result.getByRole('img', { name: 'Binary cross-entropy by epoch' }).locator('polyline')
+  const waitEpoch = value => epoch.getByText(String(value), { exact: true }).waitFor({ timeout: 60000 })
+  const chartLength = async () => (await losses.getAttribute('points')).trim().split(/\s+/).length
+
+  await page.locator('.playback select').selectOption('0.25')
+  await button(page, 'Run model').click()
+  await waitEpoch(10)
+  await button(page, 'Pause').click()
+  await layer.selectOption('2')
+  await result.getByRole('img', { name: /^output activation heatmap/ }).waitFor()
+  await button(model, 'Cancel run').click()
+  await page.locator('.work-status').getByText('Canceled', { exact: true }).waitFor()
+  assert.equal(await result.count(), 0)
+  assert.equal(await page.locator('.playback-caption output').innerText(), 'No steps yet')
+
+  await button(page, 'Restart from step 0').click()
+  await waitEpoch(0)
+  assert.equal(await chartLength(), 1)
+  assert.equal(await layer.inputValue(), '0')
+  assert.equal(await page.locator('.playback-caption output').innerText(), 'Step 0 / 0')
+  await button(page, 'Step forward').click()
+  await waitEpoch(10)
+  assert.equal(await chartLength(), 2)
+  const [oldRun, newRun] = [...runs.values()]
+  assert.equal(runs.size, 2)
+  for (const step of [0, 1]) {
+    const current = newRun[step], previous = oldRun[step]
+    assert.equal(current.stepId, step)
+    assert.deepEqual(current.tensors.map(t => t.shape), [[step + 1, 2], [16, 4], [16, 4], [16, 1], [16, 2], [4, 3], [1, 5]])
+    current.tensors.forEach((t, i) => assert.ok(t.values.every((v, j) => Math.abs(v - previous.tensors[i].values[j]) < 1e-5)))
+  }
+  const lossAt10 = await metric(page, 'Binary cross-entropy')
+  assert.equal(lossAt10, newRun[1].tensors[0].values.at(-1).toFixed(5))
+  await page.locator('.playback select').selectOption('4')
+  await button(page, 'Play').click()
+  await finished(page)
+  await waitEpoch(80)
+  assert.equal(await metric(page, 'Correct predictions'), '16/16')
+  assert.ok(Number(await metric(page, 'Binary cross-entropy')) < 0.05)
+  assert.equal(await chartLength(), 9)
+  await setRange(page.locator('#timeline'), 1)
+  await waitEpoch(10)
+  assert.equal(await metric(page, 'Binary cross-entropy'), lossAt10)
+  assert.equal(await chartLength(), 2)
+
+  await page.getByRole('combobox', { name: 'Mode / dataset' }).selectOption('1')
+  assert.equal(await result.count(), 0)
+  await page.locator('.playback select').selectOption('4')
+  await button(page, 'Run model').click()
+  await finished(page)
+  assert.equal(await chartLength(), 81)
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await result.evaluate(el => el.scrollWidth <= el.clientWidth))
+  const bounds = await result.locator('canvas').boundingBox()
+  assert.ok(Math.abs(bounds.height / bounds.width - 4) < 0.05, '16 × 4 activation cells remain square')
+})
+
+test('MLP grid, selected point and heatmap follow the layer and replayed epoch', async t => {
+  const page = await studio(t)
+  const frames = new Map()
+  page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) {
+      const frame = decodeFrame(Uint8Array.from(payload).buffer)
+      frames.set(frame.stepId, frame)
+    }
+  }))
+  await page.getByRole('combobox', { name: 'Algorithm catalog' }).selectOption('mlp')
+  await page.locator('.playback select').selectOption('4')
+  await button(page, 'Run model').click()
+  await finished(page)
+  const fold = page.getByRole('figure', { name: 'Layer space' })
+  const layer = fold.getByRole('combobox', { name: 'Activation layer' })
+  const point = fold.getByRole('combobox', { name: 'Training point' })
+  const projection = fold.getByRole('combobox', { name: 'Projection' })
+  const readout = fold.getByLabel('Selected point coordinates')
+  const grid = fold.locator('.fold-grid polyline')
+  const selected = fold.locator('.fold-selected')
+
+  // The XOR points are on grid intersections. Point 7 is vertex (16, 4) on the 20-interval grid.
+  await fold.locator('.fold-point').nth(6).click()
+  assert.equal(await point.inputValue(), '6')
+  async function checkSelection(step, tensorId) {
+    const tensor = frames.get(step).tensors.find(t => t.tensorId === tensorId)
+    const vector = Array.from(tensor.values.slice(6 * tensor.shape[1], 7 * tensor.shape[1]))
+    assert.deepEqual((await readout.getAttribute('title')).split(', ').map(Number), vector)
+    const text = vector.map(v => new Intl.NumberFormat('en-US', { maximumFractionDigits: 5 }).format(v))
+    assert.equal(await readout.innerText(), '(' + text.join(', ') + ')')
+    const dot = await selected.evaluate(el => [el.cx.baseVal.value, el.cy.baseVal.value])
+    for (const [path, vertex] of [[4, 16], [17, 4]]) {
+      const actual = await grid.nth(path).evaluate((el, i) => {
+        const p = el.points.getItem(i)
+        return [p.x, p.y]
+      }, vertex)
+      assert.ok(Math.hypot(actual[0] - dot[0], actual[1] - dot[1]) < 0.003, 'grid intersects its captured activation')
+    }
+  }
+  const paths = []
+  for (const [option, tensorId, name] of [['3', 4, 'input'], ['0', 1, 'hidden'], ['1', 2, 'tanh'], ['2', 3, 'output']]) {
+    await layer.selectOption(option)
+    await page.getByRole('img', { name: new RegExp('^' + name + ' activation heatmap') }).waitFor()
+    await checkSelection(8, tensorId)
+    paths.push(await grid.first().getAttribute('points'))
+  }
+  assert.equal(new Set(paths).size, 4)
+  const outputRows = await grid.evaluateAll(lines => lines.flatMap(line => Array.from(line.points, p => p.y)))
+  assert.equal(new Set(outputRows).size, 1, 'all logits lie on a single axis')
+
+  await layer.selectOption('1')
+  await projection.selectOption('3D')
+  await checkSelection(8, 2)
+  const initialAngle = await grid.first().getAttribute('points')
+  await setRange(fold.getByRole('slider', { name: 'Rotate layer space' }), 110)
+  const rotated = await grid.first().getAttribute('points')
+  assert.notEqual(initialAngle, rotated)
+  await checkSelection(8, 2)
+  await setRange(page.locator('#timeline'), 0)
+  await page.locator('.playback-caption output').getByText('Step 0 / 8', { exact: true }).waitFor()
+  await checkSelection(0, 2)
+  assert.notEqual(await grid.first().getAttribute('points'), rotated)
+  await setRange(page.locator('#timeline'), 8)
+  await checkSelection(8, 2)
+  assert.equal(await grid.first().getAttribute('points'), rotated)
+  await point.selectOption('15')
+  assert.match(await fold.locator('.fold-readout').innerText(), /Point 16/)
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await fold.evaluate(el => el.scrollWidth <= el.clientWidth))
+})
+
 test('Engine 1: run all five catalog entries in one Studio tab', async t => {
   const page = await studio(t)
   const catalog = page.locator('.studio-heading select')

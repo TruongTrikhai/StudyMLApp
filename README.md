@@ -41,6 +41,10 @@ Open the Studio in your browser. On Windows, the launcher checks for the fronten
 
 Under **Local environment → PyTorch device and layers**, select **Check PyTorch**. The Studio runs `(2, 1)` and `(−1, 3)` through a small network. The report shows the PyTorch version, the output tensor's device, and the layers in execution order. Each layer runs once. The output shapes are `2 × 3` for hidden, `2 × 3` for relu, and `2 × 1` for output.
 
+In **Activation heatmap**, switch **Activation layer** between `hidden`, `relu`, and `output`. Rows follow the input points from top to bottom. Columns follow the layer outputs from left to right. For this input, `hidden` produces `[[2, 1, 3], [-1, 3, 2]]`. ReLU changes only the bottom-left cell to zero. The output layer shows `[[1], [4]]`. All three plots share the same scale from −1 (blue) to 4 (yellow).
+
+The heatmap requests 8-bit activations with a minimum and maximum per tensor. The WebGL shader decodes each sample into activation units before applying the shared color scale. The reusable scene also accepts float32 values and raw float16 bits, and can display one channel of a row-major `[C, H, W]` tensor at a time.
+
 The runner selects CUDA when PyTorch can use an NVIDIA GPU, then MPS on a compatible Mac, then CPU. The `node --run setup` command includes PyTorch. The first install on x64 Windows or x86-64 Linux downloads a CUDA 12.8 build of several GB. [Using PyTorch with uv](https://docs.astral.sh/uv/guides/integration/pytorch/)
 
 On Intel Macs, setup selects PyTorch 2.2.2 and NumPy 1.26. On Apple Silicon, the locked PyTorch build requires macOS 14 or later.
@@ -55,6 +59,7 @@ Choose an algorithm from the catalog, select a mode, and click **Run model**.
 | Decision Tree (CART) | Follow the **True** and **False** branches to the predicted class at a leaf. On the 12-point dataset, select **Node 2** to see the `x₂ ≤ 1` split and the six samples that reach it. **Leaf 4** predicts class 2 and receives two samples. |
 | K-Means | Change **Number of clusters (K)** or **Initialization seed**, or drag on the plot to add points. Open **Math** or **Pseudocode** to see cluster assignments and center updates. |
 | PCA | Select a point in the 3D scene and open **Math** to follow centering, projection, and explained variance. Compare the two eight-point datasets to see why PC1–PC2 retains 99.2% of the variance in one and 80% in the other. |
+| Multilayer Perceptron (MLP) | Train on 16 XOR points. In **Layer space**, follow a point and the surrounding grid from the input through the hidden layer, tanh, and the output. Use **Training history** to compare epochs. |
 
 In **Decision Tree (CART)**, choose **12 points · 3 classes** and reduce **Maximum depth** from 2 to 1. The upper-right region merges with the region predicting class 1. The two class 2 dots retain their true label colors, and correct predictions fall from 12/12 to 10/12. In **Decision regions**, select **3D** and drag to rotate the cross sections.
 
@@ -70,6 +75,12 @@ After running a model, open **Math** under **Lesson**. Select `w` or `b` to insp
 In **Pseudocode**, the highlighted line and step number follow the scene, even when you rewind. For regression, step 0 records the initial state and each subsequent step records a gradient update. SVM returns one result per fit.
 
 ### Replay training steps
+
+For **Multilayer Perceptron (MLP)**, select **XOR · Record every 10 epochs** and click **Run model**. The network has two inputs, four hidden units with tanh activation, and one output logit. Each epoch applies one full-batch Adam update. The default run uses seed 28, a learning rate of 0.05, and 80 epochs. Loss falls from about 0.70411 to 0.01266, and correct predictions rise from 6/16 to 16/16. [XOR training preset](./tests/fixtures/mlp-xor.json)
+
+Each playback step selects a saved checkpoint. In the default preset, step 1 shows epoch 10 and step 8 shows epoch 80. Choose **XOR · Record every epoch** for all 81 checkpoints, including initialization. The loss curve and the **Activation layer** view follow the selected epoch. Heatmap rows are training points in input order. **Cancel run** clears the current results. **Restart from step 0** creates a fresh network and optimizer with the same seed and pauses before the first update.
+
+In **Layer space**, choose **Training point #7 (0.6, -0.6)** or click its marker. Set **Activation layer** to **Standardized input**, then **Hidden · affine**, **Tanh · activation**, and **Output · logit**. Watch the square grid become a parallelogram, bend through tanh, and collapse onto the logit axis. The dashed line marks the classification threshold at zero. The coordinate readout gives every component of the selected point, matching its row in the heatmap. For hidden and tanh, **Projection** shows the first two or three of the four units. Use **Rotation** to inspect the 3D view, or scrub **Training history** to keep the same point in view across epochs.
 
 In **Linear / Logistic Regression**, select **Pause** to hold the scene. Use **Step back**, **Step forward**, or the **Training history** slider to inspect a step's predictions and loss. **Play** resumes at a speed from 0.25× to 4×. **Restart from step 0** opens a new session with the current parameters and pauses at the first step.
 

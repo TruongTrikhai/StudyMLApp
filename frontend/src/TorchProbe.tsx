@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { LiveSession } from './core/session/liveSession'
+import type { DecodedTensor } from './core/protocol/protocol'
 import type { Frame } from './registry'
 
-type Layer = { name: string; module: string; call: number; shape: number[] }
+const ActivationHeatmap = lazy(() => import('./ActivationHeatmap'))
+type Layer = { name: string; module: string; call: number; activation: DecodedTensor }
 type Report = { version: string; device: string; deviceName: string; inputShape: number[]; layers: Layer[] }
 
 function readReport(frame: Frame): Report {
@@ -15,9 +17,11 @@ function readReport(frame: Frame): Report {
   }
   const layers = info.layers.map((layer: { name: string; module: string; call: number; tensor_id: number }) => {
     const activation = frame.tensors.find(tensor => tensor.tensorId === layer.tensor_id)
-    if (activation?.dtype !== 'f32' || typeof layer.name !== 'string' || typeof layer.module !== 'string'
+    if (!activation || activation.tensorId === 0 || (activation.dtype === 'u8' && !activation.minmax)
+      || ![2, 3].includes(activation.shape.length) || activation.shape.some(size => size === 0)
+      || typeof layer.name !== 'string' || typeof layer.module !== 'string'
       || !Number.isInteger(layer.call) || layer.call < 1) throw new Error('Missing PyTorch layer data.')
-    return { name: layer.name, module: layer.module, call: layer.call, shape: activation.shape }
+    return { name: layer.name, module: layer.module, call: layer.call, activation }
   })
   return { version: info.version, device: info.device, deviceName: info.device_name, inputShape: info.input_shape, layers }
 }
@@ -44,7 +48,7 @@ export function TorchProbe() {
       }
     }, frame => setReport(readReport(frame)))
     session.current = probe
-    probe.start({})
+    probe.start({ activation_encoding: 'u8' })
   }
 
   return (
@@ -60,9 +64,10 @@ export function TorchProbe() {
             <thead><tr><th>Layer</th><th>Type</th><th>Output shape</th><th>Call</th></tr></thead>
             <tbody>{report.layers.map(layer => <tr key={layer.name + '/' + layer.call}>
               <th scope="row">{layer.name}</th><td>{layer.module}</td>
-              <td>{layer.shape.join(' × ')}</td><td>{layer.call}</td>
+              <td>{layer.activation.shape.join(' × ')}</td><td>{layer.call}</td>
             </tr>)}</tbody>
           </table>
+          <Suspense fallback={<p>Loading the activation heatmap…</p>}><ActivationHeatmap layers={report.layers} /></Suspense>
         </>}
       </div>
       <footer><button onClick={run} disabled={busy}>Check PyTorch</button></footer>

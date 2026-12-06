@@ -1,0 +1,25 @@
+import { LessonSection } from '../../core/lesson/LessonPanel'
+
+<LessonSection tab="intuition">
+
+In this XOR dataset, a point belongs to class 1 when its two coordinates have opposite signs. No single straight line separates the four quadrants. The network learns four hidden features before producing one score per point.
+
+Pause or rewind to compare the loss and layer outputs at the same epoch. Epoch 0 shows the seeded network before training.
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+The network standardizes each input coordinate, applies a linear layer and a tanh activation, then combines the four hidden features into a logit. A nonnegative logit predicts class 1.
+
+Training minimizes mean binary cross-entropy. A confidently wrong logit contributes more loss than an uncertain one.
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+1. Initialize the two linear layers from the preset seed and record epoch 0.
+2. Compute the full-batch loss, backpropagate, and update the weights with Adam.
+3. At each recording interval and at the final epoch, save the loss and all three layer outputs using the current weights.
+
+</LessonSection>

@@ -29,7 +29,7 @@ class LayerCall:
 
 
 @contextmanager
-def capture_activations(model: nn.Module):
+def capture_activations(model: nn.Module, *, quantize: bool = False):
     """Record leaf-module outputs in execution order for this forward pass."""
     calls: list[LayerCall] = []
     counts: Counter[str] = Counter()
@@ -41,7 +41,15 @@ def capture_activations(model: nn.Module):
         if not np.isfinite(values).all():
             raise ValueError(f"The output of layer {name} exceeds the float32 range.")
         # Freeze the values before the next layer can modify its input in place.
-        tensor = Tensor(len(calls) + 1, DType.F32, tuple(values.shape), values.tobytes())
+        tensor_id = len(calls) + 1
+        if quantize:
+            low, high = float(values.min()), float(values.max())
+            # Widen before subtracting so even opposite float32 extremes have a finite span.
+            codes = (np.rint((values.astype(np.float64) - low) * (255 / (high - low))).astype(np.uint8)
+                     if high > low else np.zeros(values.shape, dtype=np.uint8))
+            tensor = Tensor(tensor_id, DType.U8, tuple(values.shape), codes.tobytes(), (low, high))
+        else:
+            tensor = Tensor(tensor_id, DType.F32, tuple(values.shape), values.tobytes())
         counts[name] += 1
         calls.append(LayerCall(name, type(module).__name__, counts[name], tensor))
 
