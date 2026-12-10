@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react'
+import { useLeNet } from './LeNetContext'
 
-export default function InputImage({ rows, footprint }: {
-  rows: number[][]; footprint?: { row: number; col: number; size: number }
+export default function InputImage({ footprint }: {
+  footprint?: { row: number; col: number; size: number }
 }) {
+  const { preset, imageName } = useLeNet()
+  const rows = preset.dataset
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d')
@@ -22,7 +25,7 @@ export default function InputImage({ rows, footprint }: {
         width: footprint.size / 32 * 100 + '%', height: footprint.size / 32 * 100 + '%',
       }} />}
     </div>
-    <figcaption><strong>Model input</strong><br />{footprint
+    <figcaption><strong>Model input · {imageName}</strong><br />{footprint
       ? <>Outlined {footprint.size} × {footprint.size} receptive field on the padded image.
         <br />Rows {footprint.row}–{footprint.row + footprint.size - 1}, columns {footprint.col}–{footprint.col + footprint.size - 1}.</>
       : <>28 × 28 grayscale pixels with a 2-pixel black border.<br />Pixel values 0–255 map to −1 through +1.</>}</figcaption>

@@ -60,7 +60,8 @@ Choose an algorithm from the catalog, select a mode, and click **Run model**.
 | K-Means | Change **Number of clusters (K)** or **Initialization seed**, or drag on the plot to add points. Open **Math** or **Pseudocode** to see cluster assignments and center updates. |
 | PCA | Select a point in the 3D scene and open **Math** to follow centering, projection, and explained variance. Compare the two eight-point datasets to see why PC1–PC2 retains 99.2% of the variance in one and 80% in the other. |
 | Multilayer Perceptron (MLP) | Train on 16 XOR points. In **Layer space**, follow a point and the surrounding grid from the input through the hidden layer, tanh, and the output. Use **Training history** to compare epochs. |
-| LeNet-5 | Run a local grayscale digit through the network. **Layer shapes** compares the expected dimensions with the tensors measured by PyTorch. |
+| LeNet-5 | Run a seven or a zero through the same network. Select a convolution or pooling layer to see its formula, measured output shape, and feature map. |
+| Vanilla Transformer | Run a short encoder–decoder example. Compare the three attention masks and inspect live PyTorch outputs against a saved CPU reference. |
 
 In **Decision Tree (CART)**, choose **12 points · 3 classes** and reduce **Maximum depth** from 2 to 1. The upper-right region merges with the region predicting class 1. The two class 2 dots retain their true label colors, and correct predictions fall from 12/12 to 10/12. In **Decision regions**, select **3D** and drag to rotate the cross sections.
 
@@ -77,17 +78,27 @@ In **Pseudocode**, the highlighted line and step number follow the scene, even w
 
 ### Run a local image through LeNet-5
 
-Select **LeNet-5 → Run model**. The bundled image is a 28 × 28 white seven on a black background. The runner adds a two-pixel black border on all sides and converts each byte `p` to float32 with `p / 127.5 − 1`. The resulting shape is `[1, 1, 32, 32]` in batch, channel, height, width order. [Local image preset](./tests/fixtures/lenet-seven.pgm)
+Select **LeNet-5 → Run model** to start with the seven, or choose the zero under **Mode / dataset**. Both images are 28 × 28 grayscale digits on a black background. The runner adds a two-pixel black border on all sides and converts each byte `p` to float32 with `p / 127.5 − 1`. The resulting shape is `[1, 1, 32, 32]` in batch, channel, height, width order. [Digit 7](./tests/fixtures/lenet-seven.pgm) · [Digit 0](./tests/fixtures/lenet-zero.pgm)
 
 Read **Expected** and **Observed** from top to bottom. Two valid 5 × 5 convolutions and two 2 × 2 max pools change the side length from **32 → 28 → 14 → 10 → 5**. ReLU preserves each layer’s shape. The 16 final maps flatten to 400 values, then dense layers produce 120, 84, and 10 outputs. Open **Output logits** to inspect the ten raw scores. The Studio uses the PyTorch tutorial variant and untrained weights initialized with seed 31 for reproducible shape inspection. [PyTorch architecture reference](https://docs.pytorch.org/tutorials/beginner/blitz/neural_networks_tutorial.html#define-the-network)
 
 In **Feature maps**, choose **conv2** and **Channel 3**. PyTorch forward hooks capture the two convolution, ReLU, and pooling blocks in one pass. All six spatial tensors travel in a single frame, so changing the layer or channel reuses the same result. The color scale covers every channel in the selected layer.
+
+To compare the two images, select **pool2** in **Lesson** or **Layer shapes** and choose **Channel 1** in **Feature maps**. The lesson shows how 2 × 2 max pooling turns each 10 × 10 input map into a 5 × 5 output map. At row 2, column 2 the seven gives about **0.82709**. Switch **Mode / dataset** to **Digit 0**, click **Run model**, and select the same layer and channel. The zero gives about **0.10582** with the same weights. The lesson, outlined cell, and logits now describe the zero.
+
+To rewind between the two images, choose **Digit sequence · 7 → 0** and click **Run model**. After the run finishes, select **pool2 → Channel 1**. In **Image history**, **Step back** restores the seven at step 0 from the Python session cache. **Step forward** returns to the zero at step 1. The selected layer, channel, and cell stay in place while the input image, feature map, lesson value, and logits follow the step. Switching algorithms closes the session and clears its history.
 
 The **8-bit decoding check** compares the decoded bytes with PyTorch’s layer minimum, maximum, and value at the outlined cell. The center cell is selected initially. For the digit 7 preset, conv2 has a minimum of about −1.050166 and a maximum of 0.903412. At channel 3, row 5, column 5 (zero-based), byte 185 decodes to about 0.367136. The PyTorch value is about 0.369064. The absolute error of 0.001928 falls within the half-step bound of 0.003831. In general, a byte `q` decodes to `min + (q / 255) × (max − min)`, with maximum rounding error `(max − min) / 510`.
 
 To inspect a convolution, choose **conv1** or **conv2** and an output **Channel**. Click a cell on the map or move **Output row** and **Output column**. Under **Sliding kernel**, the yellow outline shows the region of the padded digit that can affect that cell. For conv1, the 5 × 5 input patch and its 25 weights give one dot product. For conv2, choose an **Input channel** to inspect one of six 5 × 5 patches from pool1. The calculation uses all six channels and adds the output bias once.
 
 On the digit 7 preset, conv2 channel 3 at row 5, column 5 covers rows and columns 10–23 of the padded digit. The 150 products sum to about 0.35437110. Adding the bias of 0.01469309 gives 0.36906419, matching **PyTorch before ReLU** to seven decimal places. This calculation uses the original float32 inputs and weights.
+
+### Run the Vanilla Transformer reference
+
+Select **Vanilla Transformer → Run model**. The encoder receives `red fox runs <eos> <pad>`. The decoder receives the known prefix `<bos> runs fox red` and scores the next token at each of its four positions. The example uses one encoder layer, one decoder layer, two heads, model width 8, feedforward width 16, and sinusoidal positions. The untrained model runs on CPU in float32 with seed 36 and dropout set to zero.
+
+Under **Mask**, choose **Decoder self-attention**. In the `runs` row, `<bos>` and `runs` are open, while `fox` and `red` are blocked. Switch to **Decoder cross-attention** to see all four decoder positions block the source padding column. Under **Output matrix**, compare encoder memory (5 × 8), decoder hidden states (4 × 8), and decoder logits (4 × 6). The last logit row and the `red` vocabulary column intersect at about **0.643114**. The Studio checks token IDs and masks exactly and all 96 output values within an absolute tolerance of `1e-5`. [Saved tokens, masks, and CPU outputs](./tests/fixtures/transformer-reference.json)
 
 ### Replay training steps
 
@@ -121,6 +132,7 @@ pnpm --filter studio-frontend test:e2e
 ```
 
 The browser tests exercise both regression modes and SVM kernels, switch from an active RBF computation to regression, seek to the cache boundary, and check the scene and pseudocode after a restart from step 0.
+With the Studio running, use `pnpm --filter studio-frontend test:lenet` to run the LeNet browser checks. The replay test compares the cached frame byte for byte with the seven’s original frame, checks all 25 cells of the displayed pool2 channel, and verifies that leaving the plugin releases its heatmap textures.
 The CART tests check split conditions, leaf labels, and sample counts at every node. After a depth change, they compare region colors at all 12 points with the expected predictions in both views.
 
 The frontend tests use Python-generated tensor packets to check that TypeScript decodes the values correctly. To scaffold an algorithm, run `pnpm new-plugin my-algorithm --engine=spatial-manifold`. The CLI creates metadata, an MDX lesson, a scene adapter, a sample dataset, and a Python runner. The registry discovers the plugin automatically.

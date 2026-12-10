@@ -41,6 +41,7 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
   const [displayed, setDisplayed] = useState<{ frame: Frame; finalEpoch: boolean } | null>(null)
   const step = displayed?.frame.stepId ?? null
   const [history, setHistory] = useState(emptyPlayback)
+  const playbackEnabled = plugin.supportsPlayback && initialPreset.playback !== false
   const [metrics, setMetrics] = useState<Metric[]>([])
   const [visibleTargets, setVisibleTargets] = useState<SceneTarget[]>()
   const [error, setError] = useState('')
@@ -94,13 +95,13 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
       lastFrame.current = frame
       if (scene.current) applyFrame(scene.current, frame)
       setDisplayed({ frame, finalEpoch: frame.stepId === params.epochs })
-    }, plugin.supportsPlayback ? setHistory : undefined, initialPreset.seed, plugin.playbackStepMs)
+    }, playbackEnabled ? setHistory : undefined, initialPreset.seed, plugin.playbackStepMs)
     return () => {
       session.current?.close()
       session.current = null
       lastFrame.current = null
     }
-  }, [initialPreset, plugin])
+  }, [initialPreset, plugin, playbackEnabled])
 
   function editPreset(next: Preset) {
     lastFrame.current = null
@@ -155,7 +156,7 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
           {busy && <button type="button" onClick={() => session.current?.cancel()} className="secondary"
             disabled={state === 'cancelling'}>Cancel run</button>}
           <div className="work-status" role="status">
-            {plugin.supportsPlayback && state === 'streaming' && history.cursor !== null && !history.playing
+            {playbackEnabled && state === 'streaming' && history.cursor !== null && !history.playing
               ? 'Paused' : states[state]}{step !== null && !['connecting', 'computing', 'updating'].includes(state) && ' · Step ' + step}
           </div>
           {error && <p role="alert">{error}</p>}
@@ -178,7 +179,8 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
           <i className={'legend-' + item.mark} />{item.label}</span>)}</div>
         <dl className="metrics">{metrics.map(metric => <div key={metric.label}>
           <dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
-        {plugin.supportsPlayback && <PlaybackControls state={history} getPlayer={() => session.current?.playback}
+        {playbackEnabled && <PlaybackControls state={history} getPlayer={() => session.current?.playback}
+          label={initialPreset.playback ? initialPreset.playback.label : undefined}
           disabled={!allowed || ['connecting', 'computing', 'updating', 'cancelling', 'error'].includes(state)}
           reset={allowed && state !== 'idle' && state !== 'cancelling'
             ? () => session.current?.start({ ...preset.params, ...draft.current }, false) : undefined} />}

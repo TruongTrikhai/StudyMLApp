@@ -3,6 +3,7 @@ import unittest
 from importlib import import_module
 from pathlib import Path
 from threading import Event
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -14,10 +15,14 @@ from app.runners import load_runner
 
 network = import_module("app.runners.lenet-5")
 Runner = load_runner("lenet-5")
-fixture = Path(__file__).resolve().parents[2] / "tests/fixtures/lenet-seven.pgm"
-tokens = " ".join(line.partition("#")[0] for line in fixture.read_text().splitlines()).split()
-assert tokens[:4] == ["P2", "28", "28", "255"]
-pixels = np.array(tokens[4:], dtype=int).reshape(28, 28)
+def read_digit(name):
+    fixture = Path(__file__).resolve().parents[2] / f"tests/fixtures/lenet-{name}.pgm"
+    tokens = " ".join(line.partition("#")[0] for line in fixture.read_text().splitlines()).split()
+    assert tokens[:4] == ["P2", "28", "28", "255"]
+    return np.array(tokens[4:], dtype=int).reshape(28, 28)
+
+
+pixels = read_digit("seven")
 cpu = torch.device("cpu")
 
 
@@ -29,6 +34,43 @@ def forward(rows, seed=31):
 
 
 class LeNetTests(unittest.TestCase):
+    def test_pair_matches_both_single_runs_and_detaches_hooks_before_each_yield(self):
+        images = [pixels, read_digit("zero")]
+        dataset = [image.flatten().tolist() for image in images]
+        expected = [next(Runner(Event(), seed=31).steps(image.tolist(), {"device": "cpu"})) for image in images]
+        model = network.build_model(31, cpu)
+        counts = []
+        def record_hooks(module, inputs):
+            counts.append([len(layer._forward_hooks) for layer in module])
+
+        with patch.object(network, "build_model", return_value=model) as build, model.register_forward_pre_hook(record_hooks):
+            pair = Runner(Event(), seed=31).steps(dataset, {"device": "cpu", "input_mode": "pair"})
+            for single in expected:
+                self.assertEqual(next(pair), single)
+                self.assertFalse(any(layer._forward_hooks for layer in model))
+            self.assertIsNone(next(pair, None))
+            build.assert_called_once_with(31, cpu)
+        self.assertEqual(counts, [[1] * len(model)] * 2)
+
+    def test_pair_cancellation_and_failed_forward_leave_no_hooks(self):
+        dataset = [pixels.flatten().tolist(), read_digit("zero").flatten().tolist()]
+        model = network.build_model(31, cpu)
+        with patch.object(network, "build_model", return_value=model):
+            stop = Event()
+            pair = Runner(stop, seed=31).steps(dataset, {"device": "cpu", "input_mode": "pair"})
+            next(pair)
+            stop.set()
+            with patch.object(model, "forward") as execute:
+                self.assertIsNone(next(pair, None))
+                execute.assert_not_called()
+            self.assertFalse(any(layer._forward_hooks for layer in model))
+            pair = Runner(Event(), seed=31).steps(dataset, {"device": "cpu", "input_mode": "pair"})
+            next(pair)
+            with patch.object(model.conv2, "forward", side_effect=RuntimeError("failed convolution")):
+                with self.assertRaisesRegex(RuntimeError, "failed convolution"):
+                    next(pair)
+            self.assertFalse(any(layer._forward_hooks for layer in model))
+
     def test_padding_normalization_and_orientation(self):
         image = network.prepare_input(pixels.tolist(), cpu)
         self.assertEqual(image.dtype, torch.float32)
@@ -119,3 +161,6 @@ class LeNetTests(unittest.TestCase):
         stopped = Event()
         stopped.set()
         self.assertEqual(list(Runner(stopped).steps([], {})), [])
+        for malformed in ([], [[0] * 784], [[0] * 784, [0] * 783], [[0] * 784, [256] * 784]):
+            with self.subTest(pair_rows=len(malformed)), self.assertRaises(ValueError):
+                next(Runner(Event()).steps(malformed, {"device": "cpu", "input_mode": "pair"}))

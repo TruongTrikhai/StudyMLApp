@@ -1,4 +1,17 @@
 .lenet-forward { line-height: 1.4; }
+.lenet-layer-lesson { padding: 12px; margin-top: 12px; }
+.lenet-layer-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; }
+.lenet-layer-choice { padding: 4px 8px; border: 1px solid #b7c8bd; border-radius: 4px; background: white; color: #244c3f; }
+.lenet-layer-choice[aria-pressed=true] { background: #205a47; border-color: #205a47; color: white; }
+.lenet-layer-choice:hover { background: #dcebe1; color: #173e39; }
+.lenet-current-row { background: #eef5f0; }
+.lenet-layer-lesson h4 { margin: 12px 0 6px; }
+.lenet-layer-lesson p { margin: 6px 0; }
+.lenet-equation { overflow-x: auto; }
+.lenet-layer-lesson dl { margin: 10px 0; font-variant-numeric: tabular-nums; }
+.lenet-layer-lesson dt { color: #42574d; font-size: .8rem; }
+.lenet-layer-lesson dd { margin: 0 0 6px; font-weight: 600; }
+.lenet-lesson-cell { padding-left: 8px; border-left: 3px solid #20795e; }
 .lenet-input { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
 .lenet-forward .lenet-input canvas { width: 96px; height: 96px; image-rendering: pixelated; border-radius: 0; }
 .lenet-input figcaption { flex: 1 1 11rem; }

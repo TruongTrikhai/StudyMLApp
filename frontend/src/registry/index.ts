@@ -10,6 +10,7 @@ export interface Preset {
   dataset: number[][]
   camera: 'fit'
   seed?: number
+  playback?: false | { label: string }
   params?: Record<string, string | number>
   hyperparameters?: Hyperparameter[]
   maxDatasetPoints?: number

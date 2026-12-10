@@ -175,6 +175,237 @@ test('LeNet sliding kernel follows the selected cell and reproduces both convolu
   assert.equal(frames.length, 1)
 })
 
+test('LeNet layer lessons and feature maps follow the selected layer and input digit', async t => {
+  const page = await studio(t)
+  page.setDefaultTimeout(15000)
+  const frames = []
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) frames.push(decodeFrame(Uint8Array.from(payload).buffer))
+  }))
+  await page.getByLabel('Algorithm catalog').selectOption('lenet-5')
+  const lesson = page.getByRole('region', { name: 'Selected layer lesson' })
+  const table = page.getByRole('table', { name: 'LeNet layer shapes' })
+  const figure = page.getByRole('figure', { name: 'Feature maps' })
+  const preview = page.getByRole('img', { name: 'Padded grayscale input' })
+  const layerSelect = figure.getByLabel('Feature layer')
+  const channelSelect = figure.getByRole('combobox', { name: 'Channel', exact: true })
+  const output = lesson.locator('output')
+  const lessonShape = label => lesson.getByText(label, { exact: true }).locator('+ dd').innerText()
+  const bothRuns = []
+  for (const [digit, fixture] of [[7, 'seven'], [0, 'zero']]) {
+    await page.getByLabel('Mode / dataset').selectOption({ label: 'Digit ' + digit + ' · local grayscale image' })
+    const pixels = readFileSync(new URL('../../tests/fixtures/lenet-' + fixture + '.pgm', import.meta.url), 'utf8')
+      .replace(/#[^\r\n]*/g, '').trim().split(/\s+/).slice(4).map(Number)
+    const padded = Array.from({ length: 32 * 32 }, (_, i) => {
+      const y = Math.floor(i / 32) - 2, x = i % 32 - 2
+      return x >= 0 && x < 28 && y >= 0 && y < 28 ? pixels[y * 28 + x] : 0
+    })
+    const previewPixels = () => preview.evaluate(canvas =>
+      Array.from(canvas.getContext('2d').getImageData(0, 0, 32, 32).data).filter((_, i) => i % 4 === 0))
+    assert.deepEqual(await previewPixels(), padded)
+    assert.equal(await figure.count(), 0)
+    assert.equal(await output.count(), 0)
+    assert.equal(await table.locator('tbody tr').last().locator('td').last().innerText(), '—')
+    assert.equal(await page.locator('.lenet-logits').count(), 0)
+    await button(table, 'pool2').click()
+    assert.equal(await lessonShape('Expected output'), '1 × 16 × 5 × 5')
+    await button(page, 'Run model').click()
+    await finished(page)
+    const { tensors } = frames.at(-1)
+    const report = JSON.parse(new TextDecoder().decode(tensors[0].values))
+    const tensor = id => tensors.find(t => t.tensorId === id)
+    const raw = tensor(report.convolutions.conv1.input).values
+    assert.deepEqual(Array.from(raw, value => Math.round((value + 1) * 127.5)), padded)
+    assert.deepEqual(await previewPixels(), padded)
+    assert.equal(await layerSelect.locator('option:checked').innerText(), 'pool2')
+    await page.getByRole('tab', { name: 'Math' }).click()
+    for (const [layer, selectFrom] of [['conv1', table], ['pool1', lesson], ['conv2', layerSelect],
+      ['relu2', lesson], ['pool2', table]]) {
+      if (selectFrom === layerSelect) await layerSelect.selectOption({ label: layer })
+      else await button(selectFrom, layer).click()
+      assert.equal(await button(table, layer).getAttribute('aria-pressed'), 'true')
+      assert.equal(await button(lesson, layer).getAttribute('aria-pressed'), 'true')
+      assert.equal(await layerSelect.locator('option:checked').innerText(), layer)
+      assert.equal(await channelSelect.inputValue(), '0')
+      const record = report.layers.find(l => l.name === layer)
+      const formula = await lesson.locator('.katex annotation').textContent()
+      assert.ok(formula.includes(layer.startsWith('conv') ? '\\sum' : layer.startsWith('pool') ? '2r+u' : '\\max(0,'))
+      assert.equal(await lessonShape('PyTorch output'), record.shape.join(' × '))
+      const [, channels, h, w] = record.shape
+      const channel = layer === 'pool2' ? 1 : channels - 1
+      await channelSelect.selectOption(String(channel))
+      await figure.getByRole('img', { name: layer + ' activation heatmap, channel ' + channel
+        + ', ' + h + ' rows by ' + w + ' columns' }).waitFor()
+      await lesson.getByText('Digit ' + digit + ' · Channel ' + channel + ', row ' + Math.floor(h / 2)
+        + ', column ' + Math.floor(w / 2)).waitFor()
+      assert.ok(Math.abs(Number(await output.innerText()) - record.center_values[channel]) < 1e-7)
+      if (layer.startsWith('pool')) {
+        const beforeReLU = tensor(report.convolutions[layer === 'pool1' ? 'conv1' : 'conv2'].preactivation)
+        const [, , sourceH, sourceW] = beforeReLU.shape
+        const start = (channel * sourceH + 2 * Math.floor(h / 2)) * sourceW + 2 * Math.floor(w / 2)
+        const window = [0, 1, sourceW, sourceW + 1].map(offset => Math.max(0, beforeReLU.values[start + offset]))
+        const rounded = n => Number(n.toFixed(5))
+        assert.equal(Math.max(...window), record.center_values[channel])
+        assert.ok((await lesson.getByLabel('Pooling window').innerText()).includes(
+          'max(' + window.map(rounded).join(', ') + ') ≈ ' + rounded(Math.max(...window))))
+      }
+      if (layer === 'conv2') {
+        await figure.getByLabel('Output row').press('Home')
+        const value = tensor(report.convolutions.conv2.preactivation).values[channel * h * w + Math.floor(w / 2)]
+        assert.ok(Math.abs(Number(await output.innerText()) - value) < 1e-7)
+        assert.deepEqual(await previewPixels(), padded)
+      }
+    }
+    await page.getByRole('tab', { name: 'Pseudocode' }).click()
+    assert.match(await activeLine(page).innerText(), /pool2 · 2 × 2 max pool/)
+    await page.getByText('Output logits · 10 digits').click()
+    const scores = tensor(report.logits_id).values
+    assert.deepEqual(await page.locator('.lenet-logits dd').allTextContents(), Array.from(scores, n => n.toFixed(5)))
+    bothRuns.push({ maps: report.layers.filter(l => l.tensor_id !== undefined).map(l => tensor(l.tensor_id).values),
+      scores, weights: tensor(report.convolutions.conv1.weights).values })
+  }
+  assert.equal(frames.length, 2)
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await lesson.evaluate(el => el.scrollWidth <= el.clientWidth))
+  assert.deepEqual(bothRuns[0].weights, bothRuns[1].weights)
+  assert.notDeepEqual(bothRuns[0].scores, bothRuns[1].scores)
+  bothRuns[0].maps.forEach((map, i) => assert.notDeepEqual(map, bothRuns[1].maps[i]))
+})
+
+test('LeNet acceptance: rewind the digit pair from the backend cache and release the heatmap on exit', async t => {
+  const page = await studio(t)
+  const packets = [], commands = []
+  let runSocket
+  page.on('websocket', ws => {
+    runSocket = ws
+    ws.on('framesent', ({ payload }) => commands.push(JSON.parse(payload)))
+    ws.on('framereceived', ({ payload }) => { if (Buffer.isBuffer(payload)) packets.push(payload) })
+  })
+  await page.evaluate(() => {
+    const proto = WebGL2RenderingContext.prototype
+    const create = proto.createTexture, remove = proto.deleteTexture
+    const allocated = new Set(), released = new Set()
+    proto.createTexture = function () {
+      const texture = create.call(this)
+      if (texture && this.canvas.closest('.lenet-maps')) allocated.add(texture)
+      return texture
+    }
+    proto.deleteTexture = function (texture) {
+      remove.call(this, texture)
+      if (allocated.has(texture) && !this.isTexture(texture)) released.add(texture)
+    }
+    window.lenetTextures = () => [allocated.size, released.size]
+  })
+
+  const catalog = page.getByLabel('Algorithm catalog')
+  await catalog.selectOption('lenet-5')
+  await page.getByLabel('Mode / dataset').selectOption({ label: 'Digit sequence · 7 → 0' })
+  const lesson = page.getByRole('region', { name: 'Selected layer lesson' })
+  const map = page.getByRole('figure', { name: 'Feature maps' })
+  await button(lesson, 'pool2').click()
+  await button(page, 'Run model').click()
+  await finished(page)
+  assert.equal(packets.length, 2)
+  const frames = packets.map(p => decodeFrame(Uint8Array.from(p).buffer))
+  assert.deepEqual(frames.map(f => f.stepId), [0, 1])
+  assert.equal(frames[0].sessionId, frames[1].sessionId)
+  await map.getByRole('combobox', { name: 'Channel', exact: true }).selectOption('1')
+  await page.getByText('Output logits · 10 digits').click()
+
+  async function checkImage(step, digit) {
+    await page.locator('.playback-caption output').getByText('Step ' + step + ' / 1').waitFor()
+    await lesson.getByText('Digit ' + digit + ' · Channel 1, row 2, column 2').waitFor()
+    const { tensors } = frames[step]
+    const report = JSON.parse(new TextDecoder().decode(tensors[0].values))
+    const tensor = id => tensors.find(t => t.tensorId === id)
+    const source = report.layers.find(l => l.name === 'pool2')
+    assert.ok(Math.abs(Number(await lesson.locator('output').innerText()) - source.center_values[1]) < 1e-7)
+    const input = tensor(report.convolutions.conv1.input)
+    const preview = page.getByRole('img', { name: 'Padded grayscale input' })
+    assert.deepEqual(await preview.evaluate(canvas =>
+      Array.from(canvas.getContext('2d').getImageData(0, 0, 32, 32).data).filter((_, i) => i % 4 === 0)),
+      Array.from(input.values, v => Math.round((v + 1) * 127.5)))
+    assert.deepEqual(await page.locator('.lenet-logits dd').allTextContents(),
+      Array.from(tensor(report.logits_id).values, v => v.toFixed(5)))
+    const pixels = await canvasPixels(map.getByRole('img', { name: /^pool2 activation heatmap, channel 1/ }))
+    const colors = await pixels.evaluate(({ data, width, height }) => Array.from({ length: 25 }, (_, i) => {
+      const x = Math.floor((i % 5 + .5) * width / 5), y = Math.floor((Math.floor(i / 5) + .5) * height / 5)
+      const offset = 4 * (y * width + x)
+      return Array.from(data.slice(offset, offset + 3))
+    }))
+    await pixels.dispose()
+    const stops = [[31, 50, 103], [36, 147, 137], [249, 218, 112]]
+    tensor(source.tensor_id).values.slice(25, 50).forEach((code, i) => {
+      const t = 2 * code / 255, j = Math.min(1, Math.floor(t))
+      assert.ok(colors[i].every((v, c) => Math.abs(v - (stops[j][c] + (t - j) * (stops[j + 1][c] - stops[j][c]))) < 2))
+    })
+  }
+  await checkImage(1, 0)
+  await button(page, 'Step back').click()
+  await checkImage(0, 7)
+  assert.equal(packets.length, 3)
+  assert.ok(packets[2].equals(packets[0]))
+  assert.equal(commands.filter(c => c.type === 'START').length, 1)
+  assert.deepEqual(commands.filter(c => c.type === 'GET_SNAPSHOT').map(c => [c.session_id, c.step_id]),
+    [[frames[0].sessionId, 0]])
+  const [created, deleted] = await page.evaluate(() => window.lenetTextures())
+  assert.ok(created >= 2 && created > deleted)
+  const closed = runSocket.waitForEvent('close')
+  await catalog.selectOption('pca')
+  await closed
+  await page.getByRole('region', { name: 'PCA', exact: true }).waitFor()
+  await page.waitForFunction(() => { const [n, d] = window.lenetTextures(); return n === d })
+  assert.ok(commands.some(c => c.type === 'CANCEL' && c.session_id === frames[0].sessionId))
+  assert.equal(await map.count(), 0)
+  await catalog.selectOption('lenet-5')
+  await page.getByLabel('Mode / dataset').selectOption({ label: 'Digit sequence · 7 → 0' })
+  await page.getByLabel('Image history').waitFor()
+  assert.equal(await page.locator('.playback-caption output').innerText(), 'No steps yet')
+  assert.equal(await map.count(), 0)
+})
+
+test('Vanilla Transformer runs the saved encoder–decoder example and shows the reference masks and outputs', async t => {
+  const ref = JSON.parse(readFileSync(new URL('../../tests/fixtures/transformer-reference.json', import.meta.url), 'utf8'))
+  const page = await studio(t)
+  const packets = []
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) packets.push(decodeFrame(Uint8Array.from(payload).buffer))
+  }))
+  await page.getByLabel('Algorithm catalog').selectOption('vanilla-transformer')
+  const view = page.getByRole('region', { name: 'Transformer forward pass' })
+  await view.waitFor()
+  for (const [label, ids] of [['Encoder input', ref.source_ids], ['Decoder input', ref.decoder_ids]]) {
+    const tokens = view.getByRole('list', { name: label }).getByRole('listitem')
+    assert.deepEqual(await tokens.allTextContents(), ids.map(id => ref.vocabulary[id] + ' ID ' + id))
+  }
+  assert.equal(await view.getByRole('table').count(), 0)
+  await button(page, 'Run model').click()
+  await finished(page)
+  await view.getByRole('status').filter({ hasText: 'match the CPU reference' }).waitFor()
+  assert.equal(packets.length, 1)
+  const tensor = id => packets[0].tensors.find(item => item.tensorId === id)
+  assert.deepEqual(Array.from(tensor(1).values), ref.source_ids)
+  assert.deepEqual(Array.from(tensor(2).values), ref.decoder_ids)
+  for (const [index, key, label] of [[3, 'encoder', 'Encoder self-attention'], [4, 'decoder', 'Decoder self-attention'],
+    [5, 'cross', 'Decoder cross-attention']]) {
+    await view.getByRole('combobox', { name: 'Mask', exact: true }).selectOption(key)
+    const table = view.getByRole('table', { name: label + ' mask' })
+    assert.deepEqual(await table.locator('td').allTextContents(), ref.masks[key].flat().map(v => v ? 'Blocked' : 'Open'))
+    assert.deepEqual(Array.from(tensor(index).values), ref.masks[key].flat())
+  }
+  for (const [index, key, label] of [[6, 'encoder_memory', 'Encoder memory'], [7, 'decoder_hidden', 'Decoder hidden states'],
+    [8, 'logits', 'Decoder logits']]) {
+    await view.getByLabel('Output matrix').selectOption(key)
+    const values = await view.getByRole('table', { name: label }).locator('td').evaluateAll(cells => cells.map(td => Number(td.title)))
+    assert.deepEqual(values, Array.from(tensor(index).values))
+    const expected = ref.outputs[key].flat()
+    assert.equal(values.length, expected.length)
+    assert.ok(values.every((v, i) => Math.abs(v - expected[i]) <= ref.absolute_tolerance))
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await view.evaluate(el => el.scrollWidth <= el.clientWidth))
+})
+
 test('PyTorch reports the executing device and one activation per layer on each run', async t => {
   const page = await studio(t)
   const probe = page.getByRole('region', { name: 'PyTorch device and layers' })

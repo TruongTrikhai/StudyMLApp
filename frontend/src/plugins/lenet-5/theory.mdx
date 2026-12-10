@@ -1,8 +1,29 @@
 import { LessonSection } from '../../core/lesson/LessonPanel'
+import { LayerCode, LayerEquation, LayerLesson, PoolWindow } from './LayerLesson'
+
+<LayerLesson>
+  <LayerEquation family="conv">
+    $z_{o,r,c}=b_o+\sum_{i,u,v}w_{o,i,u,v}\,x_{i,r+u,c+v}$
+
+    Slide a 5 × 5 kernel by one cell. Sum the products across all input channels and add the output channel’s bias.
+  </LayerEquation>
+  <LayerEquation family="pool">
+    $y_{i,r,c}=\max_{u,v\in\{0,1\}}x_{i,2r+u,2c+v}$
+
+    Take the largest value in each 2 × 2 window. The window moves two cells at a time within the same channel.
+
+    <PoolWindow />
+  </LayerEquation>
+  <LayerEquation family="relu">
+    $y_{i,r,c}=\max(0,x_{i,r,c})$
+
+    Keep positive activations and set negative ones to zero at the same position.
+  </LayerEquation>
+</LayerLesson>
 
 <LessonSection tab="intuition">
 
-Follow a grayscale digit through two convolutions. The first builds six maps from local patches. Pooling reduces each map's width and height. The second convolution combines those six channels into sixteen maps.
+Choose a layer here or in **Layer shapes** to follow the same output in **Feature maps**. To compare inputs, switch **Mode / dataset** between the seven and the zero and run the model again.
 
 Compare the expected shapes with a local PyTorch forward pass. The network uses the ReLU and max-pooling variant with seeded, untrained weights. [PyTorch architecture reference](https://docs.pytorch.org/tutorials/beginner/blitz/neural_networks_tutorial.html#define-the-network)
 
@@ -14,16 +35,13 @@ The preset is a 28 × 28 image with bright strokes on black. Add two black pixel
 
 A valid 5 × 5 convolution with stride 1 reduces each side by four. A 2 × 2 max pool with stride 2 halves these even side lengths. ReLU preserves shape. Flattening the second pooled tensor gives $16\cdot5\cdot5=400$ features.
 
-At output channel $o$, row $r$, and column $c$, the value before ReLU is $z_{o,r,c}=b_o+\sum_i\sum_{u=0}^4\sum_{v=0}^4 w_{o,i,u,v}\,x_{i,r+u,c+v}$. Each input channel $i$ contributes a 5 × 5 patch. PyTorch uses the weights in their stored order and adds one bias for the output channel.
+In the formula above, $r$ and $c$ index the output row and column. The window offsets $u$ and $v$ run from 0 to 4 in a convolution and from 0 to 1 in max pooling. All indices start at zero.
 
 </LessonSection>
 
 <LessonSection tab="code">
 
-1. Pad and normalize the grayscale image.
-2. Apply convolution, ReLU, and max pooling twice.
-3. Flatten the result and apply dense layers of widths 120 and 84, each followed by ReLU.
-4. Return ten output logits and record the tensor shapes in execution order.
+<LayerCode />
 
 Forward hooks capture the spatial outputs before and after ReLU and pooling. Each map uses its layer’s minimum and maximum to encode one byte per activation. Select a convolution and click a cell in **Feature maps**. **Sliding kernel** shows the input patch, weights, and bias that produce its value before ReLU.
 

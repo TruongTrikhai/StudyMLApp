@@ -1,0 +1,28 @@
+import { LessonSection } from '../../core/lesson/LessonPanel'
+
+<LessonSection tab="intuition">
+
+The encoder reads **red fox runs**. The decoder receives the known prefix `<bos> runs fox red` for the reversal example. At each position it produces scores for the next token. The weights are untrained, so the highest score can differ from the intended next word.
+
+`<bos>` starts the decoder, `<eos>` marks the end of the source, and `<pad>` fills the spare source position.
+
+Run the example and compare the masks. Encoder self-attention can read every unpadded source token. Decoder self-attention can read the current and earlier decoder tokens. Cross-attention connects each decoder position to the unpadded encoder memory.
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+Each token starts with its embedding multiplied by $\sqrt{8}$ plus a sinusoidal encoding of its position. The model splits its eight coordinates across two heads with four coordinates per head.
+
+For decoder position $t$, the output scores are $z_t = W h_t + b$. Each of the six scores corresponds to a vocabulary token. The reference stores these logits before softmax, alongside the encoder memory and decoder hidden states.
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+1. Embed the source and decoder token IDs and add their positional encodings.
+2. Encode the source with a mask over padding keys.
+3. Decode the supplied prefix with causal self-attention and cross-attention to the encoder memory.
+4. Project each decoder state to vocabulary logits and compare the three output matrices with the saved CPU run.
+
+</LessonSection>

@@ -16,8 +16,8 @@ function Matrix({ title, values }: { title: string; values: ArrayLike<number> })
   </table>
 }
 
-export default function KernelInspector({ conv, name, channel, row, col, rows }: {
-  conv: Convolution; name: string; channel: number; row: number; col: number; rows: number[][]
+export default function KernelInspector({ conv, name, channel, row, col }: {
+  conv: Convolution; name: string; channel: number; row: number; col: number
 }) {
   const [inputChannel, setInputChannel] = useState(0)
   const { slices, sum, bias, reconstructed, reference } = inspectCell(conv, channel, row, col)
@@ -26,7 +26,7 @@ export default function KernelInspector({ conv, name, channel, row, col, rows }:
   const second = name === 'conv2', stride = second ? 2 : 1
   return <section className="kernel-inspector" aria-label="Sliding kernel">
     <h3>Sliding kernel</h3>
-    <InputImage rows={rows} footprint={{ row: row * stride, col: col * stride, size: second ? 14 : 5 }} />
+    <InputImage footprint={{ row: row * stride, col: col * stride, size: second ? 14 : 5 }} />
     {second && <label>Input channel <select value={inputChannel} onChange={e => setInputChannel(Number(e.target.value))}>
       {slices.map((_, i) => <option key={i} value={i}>{i}</option>)}
     </select></label>}

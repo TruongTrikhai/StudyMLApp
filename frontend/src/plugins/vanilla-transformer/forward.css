@@ -1,0 +1,14 @@
+.transformer-forward { padding: 16px; line-height: 1.45; }
+.transformer-forward h3, .transformer-forward h4 { margin: 0 0 6px; }
+.transformer-forward h4 { margin-top: 16px; }
+.transformer-forward p { margin: 6px 0; }
+.transformer-tokens { list-style: none; display: flex; flex-wrap: wrap; gap: 5px; padding: 0; margin: 0; }
+.transformer-tokens li { border: 1px solid #b7c8bd; border-radius: 5px; padding: 3px 7px; font-weight: 600; }
+.transformer-tokens small { display: block; font-size: .7rem; font-weight: 400; color: #42574d; }
+.transformer-forward select { max-width: 100%; }
+.transformer-table { overflow-x: auto; margin: 8px 0; }
+.transformer-table table { width: 100%; border-collapse: collapse; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.transformer-table th, .transformer-table td { padding: 5px; text-align: center; border-bottom: 1px solid #d2ddd6; }
+.transformer-table th:first-child { text-align: left; }
+.transformer-table .open { background: #e8f3eb; color: #173e39; }
+.transformer-table .blocked { background: #f1eeeb; color: #614d42; }

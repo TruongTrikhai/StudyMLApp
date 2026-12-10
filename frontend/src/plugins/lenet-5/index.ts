@@ -5,7 +5,7 @@ export default {
   subcategory: 'Convolutional networks', computeBackend: 'python-live',
   architectureFidelity: 'verified-open', mvpTier: 'core',
   fidelityNote: 'PyTorch tutorial variant with ReLU, max pooling, and reproducible untrained weights.',
-  sliderInteractionMode: 'live-debounced', supportsEpochStreaming: false, supportsPlayback: false,
+  sliderInteractionMode: 'live-debounced', supportsEpochStreaming: false, supportsPlayback: true, playbackStepMs: 650,
   hyperparameters: [],
   theoryLoader: () => import('./theory.mdx'),
   sceneComponent: () => import('./LeNetForward'),

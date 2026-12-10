@@ -2,8 +2,8 @@ import type { Playback, PlaybackState } from './core/playback/playback'
 
 const lockedHint = 'These steps have left the memory cache. Select “Restart from step 0” to see them again.'
 
-export function PlaybackControls({ state, getPlayer, reset, disabled }: {
-  state: PlaybackState; getPlayer: () => Playback | undefined; reset?: () => void; disabled: boolean
+export function PlaybackControls({ state, getPlayer, reset, disabled, label = 'Training history' }: {
+  state: PlaybackState; getPlayer: () => Playback | undefined; reset?: () => void; disabled: boolean; label?: string
 }) {
   const { first, latest, cursor, target, available, playing, ended, speed } = state
   const position = target ?? 0
@@ -14,7 +14,7 @@ export function PlaybackControls({ state, getPlayer, reset, disabled }: {
   const percent = (step: number) => 100 * Math.max(0, Math.min(1, (step - min) / (max - min || 1)))
   return <div className="playback" role="group" aria-label="Playback">
     <div className="playback-caption">
-      <label htmlFor="timeline">Training history</label>
+      <label htmlFor="timeline">{label}</label>
       <output htmlFor="timeline">{cursor === null ? 'No steps yet' : 'Step ' + cursor + ' / ' + latest}</output>
     </div>
     <div className="timeline" title={locked ? lockedHint : undefined}>
