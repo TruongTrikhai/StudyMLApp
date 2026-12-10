@@ -1,0 +1,30 @@
+import { LessonSection } from '../../core/lesson/LessonPanel'
+
+<LessonSection tab="intuition">
+
+Follow a grayscale digit through two convolutions. The first builds six maps from local patches. Pooling reduces each map's width and height. The second convolution combines those six channels into sixteen maps.
+
+Compare the expected shapes with a local PyTorch forward pass. The network uses the ReLU and max-pooling variant with seeded, untrained weights. [PyTorch architecture reference](https://docs.pytorch.org/tutorials/beginner/blitz/neural_networks_tutorial.html#define-the-network)
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+The preset is a 28 × 28 image with bright strokes on black. Add two black pixels on each side, then normalize each byte with $x=p/127.5-1$. The input shape is $1\times1\times32\times32$ in batch, channel, height, width order.
+
+A valid 5 × 5 convolution with stride 1 reduces each side by four. A 2 × 2 max pool with stride 2 halves these even side lengths. ReLU preserves shape. Flattening the second pooled tensor gives $16\cdot5\cdot5=400$ features.
+
+At output channel $o$, row $r$, and column $c$, the value before ReLU is $z_{o,r,c}=b_o+\sum_i\sum_{u=0}^4\sum_{v=0}^4 w_{o,i,u,v}\,x_{i,r+u,c+v}$. Each input channel $i$ contributes a 5 × 5 patch. PyTorch uses the weights in their stored order and adds one bias for the output channel.
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+1. Pad and normalize the grayscale image.
+2. Apply convolution, ReLU, and max pooling twice.
+3. Flatten the result and apply dense layers of widths 120 and 84, each followed by ReLU.
+4. Return ten output logits and record the tensor shapes in execution order.
+
+Forward hooks capture the spatial outputs before and after ReLU and pooling. Each map uses its layer’s minimum and maximum to encode one byte per activation. Select a convolution and click a cell in **Feature maps**. **Sliding kernel** shows the input patch, weights, and bias that produce its value before ReLU.
+
+</LessonSection>

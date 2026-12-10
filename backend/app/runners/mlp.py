@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, TypeAdapter
 from torch import nn
 
 from ..protocol import DType, Tensor
-from ..torch_runtime import capture_activations, select_device
+from ..torch_runtime import capture_activations, initialize_affine_layers, select_device, snapshot
 from .base import BaseRunner
 
 
@@ -31,20 +31,8 @@ def build_model(seed: int, device: torch.device) -> nn.Sequential:
         ("tanh", nn.Tanh()),
         ("output", nn.Linear(4, 1, device="meta")),
     ])).to_empty(device=device)
-    # Concurrent sessions must not advance one another's initialization sequence.
-    generator = torch.Generator(device="cpu").manual_seed(seed)
-    with torch.no_grad():
-        for layer in (model.hidden, model.output):
-            bound = layer.in_features ** -0.5
-            for param in layer.parameters():
-                initial = torch.empty(param.shape, dtype=param.dtype, device="cpu")
-                param.copy_(initial.uniform_(-bound, bound, generator=generator))
+    initialize_affine_layers(model, seed)
     return model
-
-
-def snapshot(tensor_id: int, value: torch.Tensor) -> Tensor:
-    array = value.detach().to(device="cpu").numpy().astype("<f4", copy=False)
-    return Tensor(tensor_id, DType.F32, array.shape, array.tobytes())
 
 
 class Runner(BaseRunner):

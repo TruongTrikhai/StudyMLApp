@@ -1,0 +1,31 @@
+.lenet-forward { line-height: 1.4; }
+.lenet-input { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; }
+.lenet-forward .lenet-input canvas { width: 96px; height: 96px; image-rendering: pixelated; border-radius: 0; }
+.lenet-input figcaption { flex: 1 1 11rem; }
+.lenet-image-plane { position: relative; }
+.lenet-footprint { position: absolute; pointer-events: none; border: 2px solid #ffd456; box-shadow: inset 0 0 0 1px #312807; }
+.kernel-inspector { margin: 18px 0; padding: 12px; }
+.kernel-inspector h3 { margin: 0 0 10px; }
+.kernel-inspector .lenet-image-plane canvas { width: 128px; height: 128px; }
+.kernel-position, .kernel-matrices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 10px; }
+.kernel-position { max-width: 30rem; margin-top: 12px; }
+.kernel-position label { display: grid; font-size: .9rem; }
+.kernel-position input { min-width: 0; margin: 3px 0; accent-color: #20795e; }
+.lenet-forward .kernel-matrix td { text-align: center; padding: 4px 1px; font-size: .75rem; }
+.kernel-values { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 10px; }
+.kernel-values dt { font-size: .8rem; color: #42574d; }
+.kernel-values dd { margin: 0; font-variant-numeric: tabular-nums; }
+.lenet-forward table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.lenet-forward caption { text-align: left; font-weight: 650; margin-bottom: 5px; }
+.lenet-forward td, .lenet-forward th { text-align: left; padding: 5px; border-bottom: 1px solid #d2ddd6; }
+.lenet-forward th small { display: block; font-size: .75rem; font-weight: 400; color: #42574d; }
+.lenet-forward summary { cursor: pointer; font-weight: 600; }
+.lenet-maps { margin: 18px 0; }
+.lenet-maps table { margin-top: 14px; }
+.lenet-maps td { overflow-wrap: anywhere; }
+.lenet-forward details { margin-top: 12px; }
+.lenet-logits { display: grid; grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr)); gap: 8px; }
+.lenet-logits dd { margin: 0; font-variant-numeric: tabular-nums; }
+@media (max-width: 500px) {
+  .lenet-forward td, .lenet-forward th { padding: 5px 3px; font-size: .83rem; }
+}

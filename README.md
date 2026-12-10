@@ -60,6 +60,7 @@ Choose an algorithm from the catalog, select a mode, and click **Run model**.
 | K-Means | Change **Number of clusters (K)** or **Initialization seed**, or drag on the plot to add points. Open **Math** or **Pseudocode** to see cluster assignments and center updates. |
 | PCA | Select a point in the 3D scene and open **Math** to follow centering, projection, and explained variance. Compare the two eight-point datasets to see why PC1–PC2 retains 99.2% of the variance in one and 80% in the other. |
 | Multilayer Perceptron (MLP) | Train on 16 XOR points. In **Layer space**, follow a point and the surrounding grid from the input through the hidden layer, tanh, and the output. Use **Training history** to compare epochs. |
+| LeNet-5 | Run a local grayscale digit through the network. **Layer shapes** compares the expected dimensions with the tensors measured by PyTorch. |
 
 In **Decision Tree (CART)**, choose **12 points · 3 classes** and reduce **Maximum depth** from 2 to 1. The upper-right region merges with the region predicting class 1. The two class 2 dots retain their true label colors, and correct predictions fall from 12/12 to 10/12. In **Decision regions**, select **3D** and drag to rotate the cross sections.
 
@@ -73,6 +74,20 @@ To compare tree shapes, change **Mode / dataset** and select **Run model**.
 After running a model, open **Math** under **Lesson**. Select `w` or `b` to inspect the slope or intercept of the regression line. For SVM, select `f = −1` or `f = +1` to highlight a margin. In 3D the camera points toward the selected margin. Select the symbol again to clear it.
 
 In **Pseudocode**, the highlighted line and step number follow the scene, even when you rewind. For regression, step 0 records the initial state and each subsequent step records a gradient update. SVM returns one result per fit.
+
+### Run a local image through LeNet-5
+
+Select **LeNet-5 → Run model**. The bundled image is a 28 × 28 white seven on a black background. The runner adds a two-pixel black border on all sides and converts each byte `p` to float32 with `p / 127.5 − 1`. The resulting shape is `[1, 1, 32, 32]` in batch, channel, height, width order. [Local image preset](./tests/fixtures/lenet-seven.pgm)
+
+Read **Expected** and **Observed** from top to bottom. Two valid 5 × 5 convolutions and two 2 × 2 max pools change the side length from **32 → 28 → 14 → 10 → 5**. ReLU preserves each layer’s shape. The 16 final maps flatten to 400 values, then dense layers produce 120, 84, and 10 outputs. Open **Output logits** to inspect the ten raw scores. The Studio uses the PyTorch tutorial variant and untrained weights initialized with seed 31 for reproducible shape inspection. [PyTorch architecture reference](https://docs.pytorch.org/tutorials/beginner/blitz/neural_networks_tutorial.html#define-the-network)
+
+In **Feature maps**, choose **conv2** and **Channel 3**. PyTorch forward hooks capture the two convolution, ReLU, and pooling blocks in one pass. All six spatial tensors travel in a single frame, so changing the layer or channel reuses the same result. The color scale covers every channel in the selected layer.
+
+The **8-bit decoding check** compares the decoded bytes with PyTorch’s layer minimum, maximum, and value at the outlined cell. The center cell is selected initially. For the digit 7 preset, conv2 has a minimum of about −1.050166 and a maximum of 0.903412. At channel 3, row 5, column 5 (zero-based), byte 185 decodes to about 0.367136. The PyTorch value is about 0.369064. The absolute error of 0.001928 falls within the half-step bound of 0.003831. In general, a byte `q` decodes to `min + (q / 255) × (max − min)`, with maximum rounding error `(max − min) / 510`.
+
+To inspect a convolution, choose **conv1** or **conv2** and an output **Channel**. Click a cell on the map or move **Output row** and **Output column**. Under **Sliding kernel**, the yellow outline shows the region of the padded digit that can affect that cell. For conv1, the 5 × 5 input patch and its 25 weights give one dot product. For conv2, choose an **Input channel** to inspect one of six 5 × 5 patches from pool1. The calculation uses all six channels and adds the output bias once.
+
+On the digit 7 preset, conv2 channel 3 at row 5, column 5 covers rows and columns 10–23 of the padded digit. The 150 products sum to about 0.35437110. Adding the bias of 0.01469309 gives 0.36906419, matching **PyTorch before ReLU** to seven decimal places. This calculation uses the original float32 inputs and weights.
 
 ### Replay training steps
 

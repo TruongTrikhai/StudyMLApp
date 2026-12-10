@@ -27,6 +27,154 @@ const activeLine = page => page.locator('.code-lines [aria-current="step"]')
 const finished = page => page.locator('.work-status').filter({ hasText: 'Complete' }).waitFor()
 const metric = (page, label) => page.locator('.metrics > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd').innerText()
 
+test('LeNet-5 runs the local digit and reports each measured layer shape', async t => {
+  const page = await studio(t)
+  await page.getByRole('combobox', { name: 'Algorithm catalog' }).selectOption('lenet-5')
+  const plugin = page.getByRole('region', { name: 'LeNet-5', exact: true })
+  const preview = plugin.getByRole('img', { name: 'Padded grayscale input' })
+  const table = plugin.getByRole('table', { name: 'LeNet layer shapes' })
+  const rows = table.locator('tbody tr')
+  await preview.waitFor()
+  assert.deepEqual(await preview.evaluate(canvas => {
+    const ctx = canvas.getContext('2d')
+    return [canvas.width, canvas.height, ctx.getImageData(0, 0, 1, 1).data[0], ctx.getImageData(15, 8, 1, 1).data[0]]
+  }), [32, 32, 0, 255])
+  assert.equal(await rows.first().locator('td').last().innerText(), '—')
+  await button(plugin, 'Run model').click()
+  await finished(page)
+  await plugin.getByText(/All 13 shapes match, including the input/).waitFor()
+  const shapes = ['1 × 1 × 32 × 32', '1 × 6 × 28 × 28', '1 × 6 × 28 × 28', '1 × 6 × 14 × 14',
+    '1 × 16 × 10 × 10', '1 × 16 × 10 × 10', '1 × 16 × 5 × 5', '1 × 400', '1 × 120', '1 × 120',
+    '1 × 84', '1 × 84', '1 × 10']
+  assert.deepEqual(await rows.locator('td:last-child').allTextContents(), shapes)
+  await plugin.getByText('Output logits · 10 digits').click()
+  const scores = await plugin.locator('.lenet-logits dd').allTextContents()
+  assert.equal(scores.length, 10)
+  assert.ok(scores.every(s => /^-?\d+\.\d{5}$/.test(s)))
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await plugin.locator('.lenet-forward').evaluate(el => el.scrollWidth <= el.clientWidth))
+})
+
+test('LeNet-5 decodes six hook tensors from one frame and displays the selected channel', async t => {
+  const page = await studio(t)
+  const frames = []
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) frames.push(decodeFrame(Uint8Array.from(payload).buffer))
+  }))
+  await page.getByLabel('Algorithm catalog').selectOption('lenet-5')
+  await button(page, 'Run model').click()
+  await finished(page)
+  assert.equal(frames.length, 1)
+  const [{ tensors, stepId }] = frames
+  assert.equal(stepId, 0)
+  assert.equal(tensors.filter(t => t.dtype === 'u8' && t.minmax).length, 6)
+  const info = JSON.parse(new TextDecoder().decode(tensors[0].values))
+  const figure = page.getByRole('figure', { name: 'Feature maps' })
+  const layer = figure.getByRole('combobox', { name: 'Feature layer', exact: true })
+  const channel = figure.getByRole('combobox', { name: 'Channel', exact: true })
+  assert.deepEqual(await layer.locator('option').allTextContents(), ['conv1', 'relu1', 'pool1', 'conv2', 'relu2', 'pool2'])
+  const rows = figure.getByRole('table', { name: 'Feature map values' }).locator('tbody tr')
+  for (const [name, c] of [['pool2', 15], ['conv1', 5], ['conv2', 3]]) {
+    await layer.selectOption({ label: name })
+    assert.equal(await channel.inputValue(), '0')
+    await channel.selectOption(String(c))
+    const source = info.layers.find(l => l.name === name)
+    const tensor = tensors.find(t => t.tensorId === source.tensor_id)
+    assert.equal(tensor.dtype, 'u8')
+    const [, , h, w] = tensor.shape, y = Math.floor(h / 2), x = Math.floor(w / 2)
+    const [lo, hi] = tensor.minmax, code = tensor.values[(c * h + y) * w + x]
+    const decoded = lo + (hi - lo) * code / 255, exact = source.center_values[c]
+    const actual = (await rows.locator('td').allTextContents()).map(Number)
+    const expected = [lo, lo, hi, hi, exact, decoded]
+    assert.ok(expected.every((v, i) => Math.abs(v - actual[i]) < 1e-7))
+    assert.ok(Math.abs(actual[4] - actual[5]) <= (hi - lo) / 510 + 1e-7)
+    assert.ok(Math.abs(Number(await figure.getByLabel('Cell error').innerText()) - Math.abs(exact - decoded)) < 1e-8)
+    const canvas = figure.getByRole('img', { name: name + ' activation heatmap, channel ' + c + ', ' + h + ' rows by ' + w + ' columns' })
+    const bounds = await canvas.boundingBox(), marker = await figure.locator('.heatmap-cell-marker').boundingBox()
+    assert.ok(Math.abs(marker.x - bounds.x - x * bounds.width / w) < 1)
+    assert.ok(Math.abs(marker.y - bounds.y - y * bounds.height / h) < 1)
+    const pixels = await canvasPixels(canvas)
+    const rgb = await pixels.evaluate(({ data, width, height }, [x, y, w, h]) => {
+      const offset = 4 * (width * Math.floor((y + 0.5) * height / h) + Math.floor((x + 0.5) * width / w))
+      return Array.from(data.slice(offset, offset + 3))
+    }, [x, y, w, h])
+    await pixels.dispose()
+    const stops = [[31, 50, 103], [36, 147, 137], [249, 218, 112]]
+    const t = (hi === lo ? 0.5 : code / 255) * 2, start = Math.min(1, Math.floor(t))
+    assert.ok(rgb.every((v, i) => Math.abs(v - (stops[start][i] + (t - start) * (stops[start + 1][i] - stops[start][i]))) < 2))
+  }
+  assert.equal(frames.length, 1, 'switching maps uses the same forward pass')
+})
+
+test('LeNet sliding kernel follows the selected cell and reproduces both convolutions', async t => {
+  const page = await studio(t)
+  const frames = []
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) frames.push(decodeFrame(Uint8Array.from(payload).buffer))
+  }))
+  await page.getByLabel('Algorithm catalog').selectOption('lenet-5')
+  await button(page, 'Run model').click()
+  await finished(page)
+  const { tensors } = frames[0]
+  const info = JSON.parse(new TextDecoder().decode(tensors[0].values))
+  const figure = page.getByRole('figure', { name: 'Feature maps' })
+  const kernel = page.getByRole('region', { name: 'Sliding kernel' })
+  const layer = figure.getByRole('combobox', { name: 'Feature layer' })
+  const channel = figure.getByRole('combobox', { name: 'Channel', exact: true })
+  const row = figure.getByRole('slider', { name: 'Output row' })
+  const col = figure.getByRole('slider', { name: 'Output column' })
+  const result = async label => Number(await kernel.getByText(label, { exact: true }).locator('+ dd').innerText())
+  const matrix = title => kernel.getByRole('table', { name: title }).locator('td').evaluateAll(cells => cells.map(c => Number(c.title)))
+  async function check(name, out, y, x, inputChannel) {
+    const get = role => tensors.find(t => t.tensorId === info.convolutions[name][role])
+    const input = get('input'), weights = get('weights'), bias = get('bias').values[out], pre = get('preactivation')
+    const [, n, h, w] = input.shape
+    const patch = [], slice = []
+    let total = 0, channelSum = 0
+    for (let c = 0; c < n; c++) for (let dy = 0; dy < 5; dy++) for (let dx = 0; dx < 5; dx++) {
+      const p = input.values[((c * h + y + dy) * w) + x + dx]
+      const k = weights.values[((out * n + c) * 5 + dy) * 5 + dx]
+      total += p * k
+      if (c === inputChannel) { patch.push(p); slice.push(k); channelSum += p * k }
+    }
+    assert.deepEqual(await matrix('Input patch'), patch)
+    assert.deepEqual(await matrix('Kernel weights'), slice)
+    if (n > 1) assert.ok(Math.abs(await result('Input channel ' + inputChannel + ' contribution') - channelSum) < 1e-7)
+    const reference = pre.values[(out * pre.shape[2] + y) * pre.shape[3] + x]
+    const z = await result('Sum + bias')
+    assert.ok(Math.abs(z - (total + bias)) < 1e-7)
+    assert.ok(Math.abs(await result('PyTorch before ReLU') - reference) < 1e-7)
+    assert.ok(Math.abs(z - reference) < 2e-6)
+    const stride = name === 'conv1' ? 1 : 2, size = name === 'conv1' ? 5 : 14
+    const img = await kernel.getByRole('img', { name: 'Padded grayscale input' }).boundingBox()
+    const box = await kernel.locator('.lenet-footprint').boundingBox()
+    assert.ok(Math.abs(box.x - img.x - x * stride * img.width / 32) < 1)
+    assert.ok(Math.abs(box.y - img.y - y * stride * img.height / 32) < 1)
+    assert.ok(Math.abs(box.width - size * img.width / 32) < 1)
+    assert.ok(Math.abs(box.height - size * img.height / 32) < 1)
+  }
+  await figure.getByRole('img', { name: /^conv1 activation/ }).click({ position: { x: 1, y: 1 } })
+  assert.equal(await row.inputValue(), '0')
+  assert.equal(await col.inputValue(), '0')
+  await channel.selectOption('5')
+  await check('conv1', 5, 0, 0, 0)
+  await col.press('End')
+  await check('conv1', 5, 0, 27, 0)
+  await layer.selectOption({ label: 'conv2' })
+  await channel.selectOption('3')
+  await check('conv2', 3, 5, 5, 0)
+  await kernel.getByRole('combobox', { name: 'Input channel' }).selectOption('5')
+  await check('conv2', 3, 5, 5, 5)
+  await row.press('End')
+  await col.press('End')
+  await check('conv2', 3, 9, 9, 5)
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await kernel.evaluate(el => el.scrollWidth <= el.clientWidth))
+  await layer.selectOption({ label: 'pool2' })
+  assert.equal(await kernel.count(), 0)
+  assert.equal(frames.length, 1)
+})
+
 test('PyTorch reports the executing device and one activation per layer on each run', async t => {
   const page = await studio(t)
   const probe = page.getByRole('region', { name: 'PyTorch device and layers' })
