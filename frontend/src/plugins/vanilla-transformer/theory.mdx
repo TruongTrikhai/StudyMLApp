@@ -1,4 +1,5 @@
 import { LessonSection } from '../../core/lesson/LessonPanel'
+import { FormulaLesson, StepFormula } from './AttentionCalculation'
 
 <LessonSection tab="intuition">
 
@@ -8,9 +9,51 @@ The encoder reads **red fox runs**. The decoder receives the known prefix `<bos>
 
 Run the example and compare the masks. Encoder self-attention can read every unpadded source token. Decoder self-attention can read the current and earlier decoder tokens. Cross-attention connects each decoder position to the unpadded encoder memory.
 
+Click a query token to trace its beams to the keys. A beam twice as wide carries twice the attention weight. The thickest beam ends at the key with the largest value in the highlighted matrix row. Switch heads to compare how the same query distributes its attention.
+
+In **Replay decoder prefixes**, the encoder reads the source once. Each step adds the next supplied token to the decoder input. Select an earlier query, then use **Step back** to see which keys were present at that prefix. Future keys inside the prefix have zero weight.
+
 </LessonSection>
 
 <LessonSection tab="math">
+
+<FormulaLesson>
+  <StepFormula stage="dot">
+
+  $r_{ij}=q_i \cdot k_j=\sum_d Q_{id}K_{jd}$
+
+  Multiply matching coordinates and sum them. One query against every key gives one row of $QK^\top$.
+
+  </StepFormula>
+  <StepFormula stage="scale">
+
+  $s_{ij}=r_{ij}/\sqrt{d_k}$
+
+  Each head has four coordinates, so divide each dot product by two.
+
+  </StepFormula>
+  <StepFormula stage="mask">
+
+  $m_{ij}=\begin{cases}s_{ij}&\text{open key}\\-\infty&\text{blocked key}\end{cases}$
+
+  Keep the scaled score for each open key. A blocked key receives zero weight at the next step.
+
+  </StepFormula>
+  <StepFormula stage="softmax">
+
+  $\alpha_{ij}=\frac{\exp(m_{ij}-b_i)}{\sum_k \exp(m_{ik}-b_i)}$
+
+  Use the row maximum $b_i=\max_j m_{ij}$ to keep the exponentials stable. The weights of the open keys sum to one.
+
+  </StepFormula>
+  <StepFormula stage="value">
+
+  $o_{id}=\sum_j \alpha_{ij}V_{jd}$
+
+  Multiply each key’s value vector by its weight and sum down each coordinate. This gives the selected head’s output before the heads are joined and projected.
+
+  </StepFormula>
+</FormulaLesson>
 
 Each token starts with its embedding multiplied by $\sqrt{8}$ plus a sinusoidal encoding of its position. The model splits its eight coordinates across two heads with four coordinates per head.
 

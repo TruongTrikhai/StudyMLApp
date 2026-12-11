@@ -12,3 +12,32 @@
 .transformer-table th:first-child { text-align: left; }
 .transformer-table .open { background: #e8f3eb; color: #173e39; }
 .transformer-table .blocked { background: #f1eeeb; color: #614d42; }
+.attention-controls { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.transformer-table caption { text-align: left; font-weight: 600; }
+.transformer-table tfoot { font-weight: 600; }
+.attention-map { margin: 12px 0; padding: 12px; border-radius: 8px; background: #132d2b; color: #e6f4ee; }
+.attention-rails { display: flex; justify-content: space-between; font-size: .78rem; font-weight: 600; }
+.attention-links { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; margin-block: 4px; }
+.attention-tokens { display: grid; grid-auto-rows: 1fr; align-items: center; list-style: none; margin: 0; padding: 0; }
+.attention-tokens button, .attention-tokens li {
+  padding: 4px 8px; border: 1px solid #55756d; border-radius: 5px; background: #203f3b;
+  color: #e6f4ee; font: inherit; font-size: .8rem; text-align: left; white-space: nowrap;
+}
+.attention-tokens button:hover, .attention-tokens button:focus-visible { background: #346056; }
+.attention-tokens button[aria-pressed=true], .attention-tokens .peak { color: #102e29; background: #a6eed3; font-weight: 700; }
+.attention-tokens .masked { border-style: dashed; background: transparent; color: #b4c6c0; }
+.attention-beam-canvas { position: relative; min-width: 0; }
+.attention-beam-canvas canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; background: #132d2b; }
+.attention-beam-canvas span { display: block; padding: 6px; font-size: .76rem; }
+.attention-map figcaption { margin-top: 6px; font-size: .8rem; }
+.attention-matrix tr[aria-current=true] { background: #e5f4ed; }
+.attention-matrix tr[aria-current=true] th { box-shadow: inset 3px 0 #16725c; padding-left: 9px; }
+.attention-matrix td strong { display: block; border-radius: 4px; background: #17634f; color: white; padding: 2px 4px; }
+.attention-calculation { margin-block: 16px; padding: 12px; border: 1px solid #bbcec2; border-radius: 8px; }
+.attention-calculation h4 { margin-top: 0; }
+.attention-stages { display: flex; flex-wrap: wrap; gap: 4px; }
+.attention-stages button { padding: 5px 8px; background: #edf4ef; color: #245247; font-size: .8rem; }
+.attention-stages button[aria-pressed=true] { background: #17634f; color: white; }
+.attention-calculation td { white-space: nowrap; }
+.attention-equation { border-inline-start: 3px solid #20795e; padding-inline-start: 10px; margin-block: 10px; }
+.attention-equation p { margin-block: 5px; }

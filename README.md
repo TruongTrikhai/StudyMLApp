@@ -61,7 +61,7 @@ Choose an algorithm from the catalog, select a mode, and click **Run model**.
 | PCA | Select a point in the 3D scene and open **Math** to follow centering, projection, and explained variance. Compare the two eight-point datasets to see why PC1–PC2 retains 99.2% of the variance in one and 80% in the other. |
 | Multilayer Perceptron (MLP) | Train on 16 XOR points. In **Layer space**, follow a point and the surrounding grid from the input through the hidden layer, tanh, and the output. Use **Training history** to compare epochs. |
 | LeNet-5 | Run a seven or a zero through the same network. Select a convolution or pooling layer to see its formula, measured output shape, and feature map. |
-| Vanilla Transformer | Run a short encoder–decoder example. Compare the three attention masks and inspect live PyTorch outputs against a saved CPU reference. |
+| Vanilla Transformer | Select an attention head and a query token to compare recomputed weights with PyTorch. Inspect the three attention masks and compare the model outputs with a saved CPU reference. |
 
 In **Decision Tree (CART)**, choose **12 points · 3 classes** and reduce **Maximum depth** from 2 to 1. The upper-right region merges with the region predicting class 1. The two class 2 dots retain their true label colors, and correct predictions fall from 12/12 to 10/12. In **Decision regions**, select **3D** and drag to rotate the cross sections.
 
@@ -99,6 +99,14 @@ On the digit 7 preset, conv2 channel 3 at row 5, column 5 covers rows and column
 Select **Vanilla Transformer → Run model**. The encoder receives `red fox runs <eos> <pad>`. The decoder receives the known prefix `<bos> runs fox red` and scores the next token at each of its four positions. The example uses one encoder layer, one decoder layer, two heads, model width 8, feedforward width 16, and sinusoidal positions. The untrained model runs on CPU in float32 with seed 36 and dropout set to zero.
 
 Under **Mask**, choose **Decoder self-attention**. In the `runs` row, `<bos>` and `runs` are open, while `fox` and `red` are blocked. Switch to **Decoder cross-attention** to see all four decoder positions block the source padding column. Under **Output matrix**, compare encoder memory (5 × 8), decoder hidden states (4 × 8), and decoder logits (4 × 6). The last logit row and the `red` vocabulary column intersect at about **0.643114**. The Studio checks token IDs and masks exactly and all 96 output values within an absolute tolerance of `1e-5`. [Saved tokens, masks, and CPU outputs](./tests/fixtures/transformer-reference.json)
+
+Under **Mask**, select **Decoder self-attention**. In **Attention by head**, choose **Head** 0 and **Query token** `1 · runs`. PyTorch assigns about 0.454158 to `<bos>` and 0.545842 to `runs`. The two future tokens receive zero, and the row sums to 0.99999997. The **From Q and K** column independently computes the masked softmax from the selected head’s projections. Both row sums should be within `1e-6` of one. Open **Projected Q, K and V** to inspect the four coordinates for each token. In cross-attention, Q uses decoder positions and K and V use encoder memory.
+
+Click **1 · runs** on the left of the beam diagram. On head 0, the widest beam ends at **1 · runs** (0.545842). Switch to head 1 and it moves to **0 · `<bos>`** (0.577157). The width scale stays the same, and the matrix highlights the largest weight in the selected query row. The masked future keys have zero weight and no beam.
+
+Open **Math** and select **Head 0** with **1 · runs** in decoder self-attention. Use **Formula step** or the buttons under **Attention calculation** to follow the same row from dot products through scaling, masking, softmax and the weighted sum of V. At **Apply mask**, the score for the future key `red` changes from 0.315823 to −∞. At **Softmax** its weight is zero. **Combine values** shows each key’s contribution and the head output, approximately `[-0.5491, -0.6444, 0.8946, -0.2697]`. Switch **Mask** to **Decoder cross-attention** at the same step. Q now comes from the decoder after self-attention, while K and V come from encoder memory.
+
+For decoder playback, choose **Mode / dataset → Replay decoder prefixes · red fox runs** and click **Run model**. The encoder reads the source once. Steps 0–3 append one supplied decoder token at a time. At step 3 select **Decoder self-attention**, head **1** and query **1 · runs**, then click **Step back**. At step 2 the decoder input is `<bos> runs fox`. The matrix is 3 × 3, and the selected row reads approximately `[0.577157, 0.422843, 0]`. The future key `fox` has no beam. **Decoder prefix history** lets you revisit each mask, matrix and set of logits from the same run.
 
 ### Replay training steps
 

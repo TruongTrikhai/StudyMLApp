@@ -1,11 +1,13 @@
 """A small post-norm encoder–decoder with a reproducible CPU reference."""
 
+from contextlib import ExitStack, contextmanager
 from math import log, sqrt
 from typing import Annotated
 
 import torch
 from pydantic import Field, TypeAdapter
 from torch import nn
+from torch.nn import functional as F
 
 from ..protocol import DType, Tensor
 from ..torch_runtime import snapshot
@@ -37,10 +39,17 @@ class EncoderDecoder(nn.Module):
         encoding = torch.stack((angles.sin(), angles.cos()), dim=-1).reshape(len(tokens), WIDTH)
         return self.embedding(tokens) * sqrt(WIDTH) + encoding
 
-    def forward(self, source, target, encoder_mask, decoder_mask, cross_mask):
-        memory = self.encoder(self.embed(source), src_mask=encoder_mask)
+    def encode(self, source, encoder_mask):
+        return self.encoder(self.embed(source), src_mask=encoder_mask)
+
+    def decode(self, target, memory, decoder_mask, cross_mask):
         decoded = self.decoder(self.embed(target), memory, tgt_mask=decoder_mask, memory_mask=cross_mask)
-        return memory, decoded, self.readout(decoded)
+        return decoded, self.readout(decoded)
+
+    def forward(self, source, target, encoder_mask, decoder_mask, cross_mask):
+        memory = self.encode(source, encoder_mask)
+        decoded, logits = self.decode(target, memory, decoder_mask, cross_mask)
+        return memory, decoded, logits
 
 
 def build_model(seed: int):
@@ -63,25 +72,69 @@ def byte_tensor(tensor_id, value):
     return Tensor(tensor_id, DType.U8, array.shape, array.tobytes())
 
 
+@contextmanager
+def capture_attention(modules):
+    """Record unbatched projections and per-head probabilities from the same forward pass."""
+    captured = {}
+
+    def request_weights(module, args, kwargs):
+        return args, {**kwargs, "need_weights": True, "average_attn_weights": False}
+
+    def record(module, inputs, output):
+        projections = []
+        for tokens, weight, bias in zip(inputs, module.in_proj_weight.chunk(3), module.in_proj_bias.chunk(3), strict=True):
+            projected = F.linear(tokens, weight, bias)
+            projections.append(projected.unflatten(-1, (module.num_heads, module.head_dim)).transpose(0, 1))
+        captured[module] = (*projections, output[1])
+
+    with ExitStack() as hooks:
+        for module in modules:
+            hooks.callback(module.register_forward_pre_hook(request_weights, with_kwargs=True).remove)
+            hooks.callback(module.register_forward_hook(record).remove)
+        yield captured
+
+
+def head_tensors(start, projections):
+    return [snapshot(i, item) for i, item in enumerate(projections, start=start)]
+
+
 class Runner(BaseRunner):
     def steps(self, dataset: list, params: dict):
         if self.cancel_event.is_set():
             return
-        if params:
-            raise ValueError("The Transformer reference uses a fixed configuration.")
+        replay = params == {"decoder_mode": "prefixes"}
+        if params and not replay:
+            raise ValueError("The Transformer supports a full pass or decoder prefix replay.")
         src_ids, tgt_ids = token_pair.validate_python(dataset)
         if all(token == PAD for token in src_ids) or tgt_ids[0] != BOS:
             raise ValueError("The source needs a non-padding token and the decoder must start with <bos>.")
         with torch.inference_mode():
-            source, target = torch.tensor(src_ids), torch.tensor(tgt_ids)
-            encoder_mask = source.eq(PAD).expand(len(source), -1)
-            cross_mask = source.eq(PAD).expand(len(target), -1)
-            future = torch.ones(len(target), len(target), dtype=torch.bool).triu(1)
-            decoder_mask = future | target.eq(PAD)
+            source, full_target = torch.tensor(src_ids), torch.tensor(tgt_ids)
+            source_padding = source.eq(PAD)
+            encoder_mask = source_padding.expand(len(source), -1)
             model = build_model(self.seed)
-            memory, decoded, logits = model(source, target, encoder_mask, decoder_mask, cross_mask)
-            masks_and_ids = [source, target, encoder_mask, decoder_mask, cross_mask]
-            tensors = [byte_tensor(i, item) for i, item in enumerate(masks_and_ids, start=1)]
-            tensors.extend(snapshot(i, item) for i, item in enumerate((memory, decoded, logits), start=6))
-        if not self.cancel_event.is_set():
+            with capture_attention((model.encoder.self_attn,)) as attention:
+                memory = model.encode(source, encoder_mask)
+            source_ids, source_mask = byte_tensor(1, source), byte_tensor(3, encoder_mask)
+            encoded = snapshot(6, memory)
+            encoder_heads = head_tensors(9, attention[model.encoder.self_attn])
+
+        lengths = range(1, len(tgt_ids) + 1) if replay else (len(tgt_ids),)
+        for length in lengths:
+            if self.cancel_event.is_set():
+                return
+            with torch.inference_mode():
+                target = full_target[:length]
+                decoder_mask = torch.ones(length, length, dtype=torch.bool).triu(1) | target.eq(PAD)
+                cross_mask = source_padding.expand(length, -1)
+                self_attn, cross_attn = model.decoder.self_attn, model.decoder.multihead_attn
+                with capture_attention((self_attn, cross_attn)) as attention:
+                    decoded, logits = model.decode(target, memory, decoder_mask, cross_mask)
+                tensors = [
+                    source_ids, byte_tensor(2, target), source_mask, byte_tensor(4, decoder_mask), byte_tensor(5, cross_mask),
+                    encoded, snapshot(7, decoded), snapshot(8, logits), *encoder_heads,
+                    *head_tensors(13, attention[self_attn]), *head_tensors(17, attention[cross_attn]),
+                ]
+            if self.cancel_event.is_set():
+                return
             yield tensors

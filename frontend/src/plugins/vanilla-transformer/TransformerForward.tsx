@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { SceneProps } from '../../registry'
 import reference from '../../../../tests/fixtures/transformer-reference.json'
-import { readForward } from './forward'
+import { familyNames, useAttention } from './AttentionContext'
+import AttentionInspector from './AttentionInspector'
 import './forward.css'
 
-const maskNames = { encoder: 'Encoder self-attention', decoder: 'Decoder self-attention', cross: 'Decoder cross-attention' }
+export { Provider } from './AttentionContext'
 const outputNames = { logits: 'Decoder logits', encoder_memory: 'Encoder memory', decoder_hidden: 'Decoder hidden states' }
 const token = (id: number) => reference.vocabulary[id]
 
@@ -15,15 +16,9 @@ function Tokens({ label, ids }: { label: string; ids: number[] }) {
 }
 
 export default function TransformerForward({ preset, frame }: SceneProps) {
-  const [mask, setMask] = useState<keyof typeof maskNames>('decoder')
+  const { pass, source, decoder, queries, keys, family, setFamily, prefixReplay } = useAttention()
   const [output, setOutput] = useState<keyof typeof outputNames>('logits')
-  const pass = useMemo(() => {
-    try { return frame && readForward(frame) } catch { return null }
-  }, [frame])
   if (frame && !pass) return <p role="alert">The Transformer result is incomplete.</p>
-  const source = pass?.source ?? preset.dataset[0], decoder = pass?.decoder ?? preset.dataset[1]
-  const query = mask === 'encoder' ? source : decoder
-  const keys = mask === 'decoder' ? decoder : source
   const outputRows = output === 'encoder_memory' ? source : decoder
   const config = reference.config
   const columns = output === 'logits' ? reference.vocabulary : Array.from({ length: config.width }, (_, i) => String(i))
@@ -33,19 +28,21 @@ export default function TransformerForward({ preset, frame }: SceneProps) {
       <br />Feedforward width {config.feedforward_width} · seed {preset.seed} · CPU float32</p>
     <Tokens label="Encoder input" ids={source} />
     <Tokens label="Decoder input" ids={decoder} />
+    {pass && prefixReplay && <p>Decoder prefix · {decoder.length} of {preset.dataset[1].length} tokens</p>}
     {!pass ? <p>Run the model to inspect its masks and next-token scores.</p> : <>
       <h4>Attention masks</h4>
-      <label>Mask <select value={mask} onChange={e => setMask(e.target.value as keyof typeof maskNames)}>
-        {Object.entries(maskNames).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
+      <label>Mask <select value={family} onChange={e => setFamily(e.target.value as keyof typeof familyNames)}>
+        {Object.entries(familyNames).map(([key, name]) => <option value={key} key={key}>{name}</option>)}
       </select></label>
-      <div className="transformer-table"><table aria-label={maskNames[mask] + ' mask'}>
+      <div className="transformer-table"><table aria-label={familyNames[family] + ' mask'}>
         <thead><tr><th scope="col">Query ↓ / Key →</th>{keys.map((id, i) => <th scope="col" key={i}>{token(id)}</th>)}</tr></thead>
-        <tbody>{query.map((id, row) => <tr key={row}><th scope="row">{token(id)}</th>
+        <tbody>{queries.map((id, row) => <tr key={row}><th scope="row">{token(id)}</th>
           {keys.map((_, col) => {
-            const blocked = pass.masks[mask][row * keys.length + col] === 1
+            const blocked = pass.masks[family][row * keys.length + col] === 1
             return <td key={col} className={blocked ? 'blocked' : 'open'}>{blocked ? 'Blocked' : 'Open'}</td>
           })}</tr>)}</tbody>
       </table></div>
+      {pass.attention && <AttentionInspector />}
       <h4>Forward outputs</h4>
       <label>Output matrix <select value={output} onChange={e => setOutput(e.target.value as keyof typeof outputNames)}>
         {Object.entries(outputNames).map(([key, name]) => <option value={key} key={key}>{name}</option>)}

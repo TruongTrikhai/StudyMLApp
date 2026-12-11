@@ -406,6 +406,251 @@ test('Vanilla Transformer runs the saved encoder–decoder example and shows the
   assert.ok(await view.evaluate(el => el.scrollWidth <= el.clientWidth))
 })
 
+test('Vanilla Transformer inspects each head and checks masked attention rows from one frame', async t => {
+  const page = await studio(t)
+  const packets = []
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) packets.push(decodeFrame(Uint8Array.from(payload).buffer))
+  }))
+  await page.getByLabel('Algorithm catalog').selectOption('vanilla-transformer')
+  await button(page, 'Run model').click()
+  await finished(page)
+  const view = page.getByRole('region', { name: 'Attention by head' })
+  await view.getByText('Projected Q, K and V').click()
+  const table = view.getByRole('table', { name: 'Attention weights for selected query' })
+  const tensor = id => packets[0].tensors.find(item => item.tensorId === id)
+  for (const [family, start, maskId] of [['encoder', 9, 3], ['decoder', 13, 4], ['cross', 17, 5]]) {
+    await page.getByRole('combobox', { name: 'Mask', exact: true }).selectOption(family)
+    const [heads, queries, keys] = tensor(start + 3).shape
+    for (let head = 0; head < heads; head++) {
+      await view.getByRole('combobox', { name: 'Head', exact: true }).selectOption(String(head))
+      for (const [i, name] of ['Q', 'K', 'V'].entries()) {
+        const { shape: [, rows, width], values } = tensor(start + i)
+        const actual = await view.getByRole('table', { name: name + ' projection' }).locator('td')
+          .evaluateAll(cells => cells.map(cell => Number(cell.title)))
+        assert.deepEqual(actual, Array.from(values.subarray(head * rows * width, (head + 1) * rows * width)))
+      }
+      for (const query of [0, 1, queries - 1]) {
+        await view.getByRole('combobox', { name: 'Query token', exact: true }).selectOption(String(query))
+        await view.getByRole('status').filter({ hasText: 'Row matches PyTorch.' }).waitFor()
+        const offset = (head * queries + query) * keys
+        const rows = await table.locator('tbody tr').evaluateAll(rows => rows.map(row =>
+          [row.cells[1].textContent, Number(row.cells[2].title), Number(row.cells[3].title)]))
+        assert.equal(rows.length, keys)
+        for (const [i, [mask, recorded, computed]] of rows.entries()) {
+          const blocked = tensor(maskId).values[query * keys + i] === 1
+          assert.equal(mask, blocked ? 'Blocked' : 'Open')
+          assert.equal(recorded, tensor(start + 3).values[offset + i])
+          assert.ok(Math.abs(computed - recorded) <= 1e-6)
+          if (blocked) assert.deepEqual([recorded, computed], [0, 0])
+        }
+        const sums = await table.locator('tfoot td').evaluateAll(cells => cells.map(cell => Number(cell.title)))
+        assert.equal(sums.length, 2)
+        assert.ok(sums.every(sum => Math.abs(sum - 1) <= 1e-6))
+      }
+    }
+  }
+  assert.equal(packets.length, 1)
+})
+
+test('Vanilla Transformer beam widths and highlighted matrix cells follow the selected query and head', async t => {
+  const page = await studio(t)
+  const frames = []
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) frames.push(decodeFrame(Uint8Array.from(payload).buffer))
+  }))
+  await page.getByLabel('Algorithm catalog').selectOption('vanilla-transformer')
+  await button(page, 'Run model').click()
+  await finished(page)
+  const figure = page.getByRole('figure', { name: 'Token attention beams' })
+  const matrix = page.getByRole('table', { name: 'Attention weight matrix' })
+  for (const [family, id, head, query] of [
+    ['decoder', 16, 0, 1], ['decoder', 16, 1, 1], ['decoder', 16, 1, 0],
+    ['encoder', 12, 0, 4], ['cross', 20, 1, 2],
+  ]) {
+    await page.getByRole('combobox', { name: 'Mask', exact: true }).selectOption(family)
+    await page.getByRole('combobox', { name: 'Head', exact: true }).selectOption(String(head))
+    const token = figure.getByRole('button').nth(query)
+    await token.click()
+    assert.equal(await token.getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.getByRole('combobox', { name: 'Query token', exact: true }).inputValue(), String(query))
+    const { shape: [, queries, keys], values } = frames[0].tensors.find(t => t.tensorId === id)
+    const offset = head * queries * keys
+    const fullMatrix = Array.from(values.subarray(offset, offset + queries * keys))
+    assert.deepEqual(await matrix.locator('td').evaluateAll(cells => cells.map(td => Number(td.title))), fullMatrix)
+    const row = fullMatrix.slice(query * keys, (query + 1) * keys)
+    const selected = matrix.locator('tbody tr[aria-current=true]')
+    assert.equal(await selected.getByRole('rowheader').innerText(), await token.innerText())
+    assert.deepEqual(await selected.locator('td').evaluateAll(cells => cells.map(td => !!td.querySelector('strong'))),
+      row.map(w => w === Math.max(...row)))
+
+    const widths = await attentionBeamWidths(figure, keys)
+    for (const [i, weight] of row.entries()) {
+      assert.ok(Math.abs(widths[i] - weight * 24) <= 2, 'Beam width must track the recorded weight')
+      if (weight === 0) assert.equal(widths[i], 0)
+    }
+    assert.equal(widths.indexOf(Math.max(...widths)), row.indexOf(Math.max(...row)))
+  }
+  assert.equal(frames.length, 1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await figure.evaluate(el => el.scrollWidth <= el.clientWidth))
+  const canvas = await figure.getByRole('img').elementHandle()
+  await page.getByLabel('Algorithm catalog').selectOption('k-means')
+  await page.waitForFunction(el => !el.isConnected && el.getContext('webgl2').isContextLost(), canvas)
+  await canvas.dispose()
+})
+
+test('Vanilla Transformer keeps all five calculation steps and MDX formulas on the same attention row', async t => {
+  const { vocabulary } = JSON.parse(readFileSync(new URL('../../tests/fixtures/transformer-reference.json', import.meta.url), 'utf8'))
+  const page = await studio(t)
+  const frames = []
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) frames.push(decodeFrame(Uint8Array.from(payload).buffer))
+  }))
+  await page.getByLabel('Algorithm catalog').selectOption('vanilla-transformer')
+  await page.getByRole('tab', { name: 'Math', exact: true }).click()
+  const lesson = page.getByRole('region', { name: 'Attention formula' })
+  const calc = page.getByRole('region', { name: 'Attention calculation' })
+  await lesson.waitFor()
+  assert.equal(await lesson.locator('output').count(), 0)
+  await button(page, 'Run model').click()
+  await finished(page)
+
+  function close(actual, expected) {
+    assert.equal(actual.length, expected.length)
+    actual.forEach((v, i) => assert.ok(v === expected[i] || Math.abs(v - expected[i]) < 1e-6, v + ' vs ' + expected[i]))
+  }
+  const stages = [
+    ['dot', 'Dot products', 'Q_{id}K_{jd}'], ['scale', 'Scale scores', 'sqrt'],
+    ['mask', 'Apply mask', 'infty'], ['softmax', 'Softmax', 'exp'], ['value', 'Combine values', 'V_{jd}'],
+  ]
+  const tensor = id => frames[0].tensors.find(t => t.tensorId === id)
+  for (const [family, base, maskId, head, q, origin] of [
+    ['decoder', 13, 4, 0, 1, 'decoder input embeddings'],
+    ['cross', 17, 5, 1, 2, 'K and V come from encoder memory'],
+    ['encoder', 9, 3, 0, 4, 'encoder input embeddings'],
+  ]) {
+    await page.getByRole('combobox', { name: 'Mask', exact: true }).selectOption(family)
+    await page.getByRole('combobox', { name: 'Head', exact: true }).selectOption(String(head))
+    await page.getByRole('figure', { name: 'Token attention beams' }).getByRole('button').nth(q).click()
+    const queryTokens = tensor(family === 'encoder' ? 1 : 2).values
+    const selection = 'Head ' + head + ' · Query ' + q + ' · ' + vocabulary[queryTokens[q]]
+    assert.ok((await lesson.innerText()).includes(selection))
+    assert.ok((await calc.innerText()).includes(origin))
+    assert.equal(await lesson.getByRole('combobox').inputValue(), family === 'decoder' ? 'dot' : 'value')
+    const { shape: [, queries, width], values: Q } = tensor(base)
+    const { shape: [, keys], values: K } = tensor(base + 1)
+    const V = tensor(base + 2).values, A = tensor(base + 3).values
+    const offset = (head * queries + q) * keys
+    const weights = Array.from(A.subarray(offset, offset + keys))
+    const axis = Array.from({ length: width }, (_, d) => d)
+    const dots = weights.map((_, k) => axis.reduce((sum, d) =>
+      sum + Q[(head * queries + q) * width + d] * K[(head * keys + k) * width + d], 0))
+    const scaled = dots.map(v => v / Math.sqrt(width))
+    const masked = scaled.map((v, k) => tensor(maskId).values[q * keys + k] ? -Infinity : v)
+    const products = weights.map((w, k) => axis.map(d => w * V[(head * keys + k) * width + d]))
+    const output = axis.map(d => products.reduce((sum, row) => sum + row[d], 0))
+    const expected = [dots, scaled, masked, weights, output]
+    const names = Array.from(tensor(family === 'decoder' ? 2 : 1).values, (id, i) => i + ' · ' + vocabulary[id])
+    for (const [i, [id, label, tex]] of stages.entries()) {
+      const choice = calc.getByRole('button', { name: (i + 1) + '. ' + label, exact: true })
+      if (i % 2 === 0) await choice.click()
+      else await lesson.getByRole('combobox').selectOption(id)
+      assert.equal(await choice.getAttribute('aria-pressed'), 'true')
+      assert.equal(await lesson.getByRole('combobox').inputValue(), id)
+      assert.ok((await lesson.locator('annotation').first().textContent()).includes(tex))
+      const table = calc.getByRole('table', { name: label + ' calculation' })
+      assert.deepEqual(await table.locator('tbody th').allTextContents(), names)
+      const cells = table.locator(id === 'value' ? 'tfoot td' : 'tbody td:last-child')
+      const values = await cells.evaluateAll(items => items.map(td => Number(td.title)))
+      close(values, expected[i])
+      assert.equal(await lesson.locator('output').innerText(),
+        '[' + values.map(n => n === -Infinity ? '−∞' : n.toFixed(4)).join(', ') + ']')
+      if (id === 'value') {
+        const terms = await table.locator('tbody tr').evaluateAll(rows =>
+          rows.map(r => Array.from(r.querySelectorAll('td')).slice(2).map(td => Number(td.title))))
+        terms.forEach((row, k) => close(row, products[k]))
+      }
+    }
+  }
+  assert.equal(frames.length, 1)
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await calc.evaluate(el => el.scrollWidth <= el.clientWidth))
+})
+
+test('Vanilla Transformer acceptance: rewind decoder prefixes and match causal masks, beams and logits to each frame', async t => {
+  const ref = JSON.parse(readFileSync(new URL('../../tests/fixtures/transformer-reference.json', import.meta.url), 'utf8'))
+  const page = await studio(t)
+  const frames = [], commands = []
+  page.on('websocket', ws => {
+    ws.on('framesent', ({ payload }) => commands.push(JSON.parse(payload)))
+    ws.on('framereceived', ({ payload }) => {
+      if (Buffer.isBuffer(payload)) frames.push(decodeFrame(Uint8Array.from(payload).buffer))
+    })
+  })
+  await page.getByLabel('Algorithm catalog').selectOption('vanilla-transformer')
+  await page.getByLabel('Mode / dataset').selectOption({ label: 'Replay decoder prefixes · red fox runs' })
+  const history = page.getByRole('group', { name: 'Playback' })
+  const scene = page.getByRole('region', { name: 'Transformer forward pass' })
+  const figure = scene.getByRole('figure', { name: 'Token attention beams' })
+  await page.getByRole('tab', { name: 'Math', exact: true }).click()
+  const lesson = page.getByRole('region', { name: 'Attention formula' })
+  await lesson.getByRole('combobox').selectOption('softmax')
+  await button(page, 'Run model').click()
+  await finished(page)
+  assert.deepEqual(frames.map(f => f.stepId), [0, 1, 2, 3])
+
+  async function verify(step, head, query) {
+    await history.getByText('Step ' + step + ' / 3', { exact: true }).waitFor()
+    const tensor = id => frames[step].tensors.find(t => t.tensorId === id)
+    const ids = Array.from(tensor(2).values)
+    assert.deepEqual(ids, ref.decoder_ids.slice(0, step + 1))
+    assert.deepEqual(await scene.getByRole('list', { name: 'Decoder input' }).getByRole('listitem').allTextContents(),
+      ids.map(id => ref.vocabulary[id] + ' ID ' + id))
+    assert.equal(await scene.getByRole('combobox', { name: 'Query token', exact: true }).inputValue(), String(query))
+    assert.equal(await scene.getByRole('combobox', { name: 'Head', exact: true }).inputValue(), String(head))
+    const n = ids.length, start = head * n * n
+    const weights = Array.from(tensor(16).values.subarray(start, start + n * n))
+    const mask = Array.from(tensor(4).values)
+    for (let r = 0; r < n; r++) {
+      for (let k = r + 1; k < n; k++) {
+        assert.equal(mask[r * n + k], 1)
+        assert.equal(weights[r * n + k], 0)
+      }
+    }
+    const matrix = scene.getByRole('table', { name: 'Attention weight matrix' })
+    const numbers = cells => cells.evaluateAll(items => items.map(td => Number(td.title)))
+    assert.deepEqual(await numbers(matrix.locator('td')), weights)
+    assert.deepEqual(await scene.getByRole('table', { name: 'Decoder self-attention mask' }).locator('td').allTextContents(),
+      mask.map(m => m ? 'Blocked' : 'Open'))
+    const row = weights.slice(query * n, (query + 1) * n)
+    assert.deepEqual(await numbers(matrix.locator('tr[aria-current=true] td')), row)
+    const widths = await attentionBeamWidths(figure, n)
+    row.forEach((w, i) => {
+      assert.ok(Math.abs(widths[i] - 24 * w) <= 2)
+      if (w === 0) assert.equal(widths[i], 0)
+    })
+    assert.equal(await lesson.locator('output').innerText(), '[' + row.map(w => w.toFixed(4)).join(', ') + ']')
+    assert.deepEqual(await numbers(scene.getByRole('table', { name: 'Decoder logits' }).locator('td')), Array.from(tensor(8).values))
+    await scene.getByText(/Token IDs, masks and outputs match the CPU reference/).waitFor()
+  }
+
+  await verify(3, 0, 3)
+  await scene.getByRole('combobox', { name: 'Head', exact: true }).selectOption('1')
+  await figure.getByRole('button').nth(1).click()
+  await verify(3, 1, 1)
+  for (const step of [2, 1, 0]) {
+    await button(history, 'Step back').click()
+    await verify(step, 1, Math.min(1, step))
+  }
+  await button(history, 'Step forward').click()
+  await verify(1, 1, 1)
+  await button(history, 'Play').click()
+  await verify(3, 1, 1)
+  assert.equal(commands.filter(c => c.type === 'START').length, 1)
+  assert.equal(frames.length, 4)
+})
+
 test('PyTorch reports the executing device and one activation per layer on each run', async t => {
   const page = await studio(t)
   const probe = page.getByRole('region', { name: 'PyTorch device and layers' })
@@ -1435,6 +1680,20 @@ test('a K-Means brush stroke stops at exactly 5,000 points', async t => {
   await finished(page)
   assert.equal(await page.locator('.kmeans-point').count(), 5000)
 })
+
+async function attentionBeamWidths(figure, keys) {
+  // Each tube arrives horizontally at its key. Sample its visible width just before the endpoint.
+  const pixels = await canvasPixels(figure.getByRole('img'))
+  const widths = await pixels.evaluate(({ data, width, height }, count) => Array.from({ length: count }, (_, k) => {
+    let thickness = 0
+    for (let y = Math.floor(k * height / count); y < Math.floor((k + 1) * height / count); y++) {
+      if (data[4 * (y * width + width - 4) + 1] > 75) thickness++
+    }
+    return thickness
+  }), keys)
+  await pixels.dispose()
+  return widths
+}
 
 async function canvasPixels(canvas) {
   const png = await canvas.screenshot({ scale: 'css' })
