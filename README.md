@@ -184,6 +184,72 @@ The classification counts use the preset training labels. Separate scikit-learn 
 
 For MLP, the check recomputes the loss from the 16 output logits and their labels. For LeNet-5, it sums 150 input–weight products and the bias, then compares the result with PyTorch’s float32 convolution. The Transformer logit comes from the saved CPU reference. [XOR fixture](./tests/fixtures/mlp-xor.json) · [Digit 7](./tests/fixtures/lenet-seven.pgm) · [Transformer reference](./tests/fixtures/transformer-reference.json)
 
+### Core performance baseline
+
+The [benchmark](./frontend/tests/benchmark.mjs) builds the production frontend and runs nine cases across the eight Core entries. Use the same case order, display settings, playback speed and GPU for comparisons.
+
+**Repeat on Windows.** Run setup and install the Playwright Chromium shell as described above. Stop the development launcher to free ports 5173 and 8000. From the repository root, start a fresh Python process in one terminal.
+
+```powershell
+.\backend\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000 --log-level warning
+```
+
+In a second terminal at the root, run the following command. It starts and closes its own preview server and prints one JSON record per case. After it finishes, press `Ctrl+C` in the Python terminal.
+
+```powershell
+corepack pnpm --filter studio-frontend bench:core
+```
+
+**Reference run.** Application revision `5dd6a2e`, Windows 11 x64 build 26300, Core i5-12500H (12 cores, 16 threads), 15.7 GiB usable RAM and GeForce RTX 3050 Laptop (4 GiB, driver 621.47). Headless Chromium 159.0.8154.6 used ANGLE D3D11 on the NVIDIA GPU at 1440 × 900, device scale 1. The first 60 idle intervals after connection averaged 38.3 FPS. Most warmed cases settled near 60 FPS. The backend used Python 3.12.10 and PyTorch 2.11.0+cu128.
+
+**Runs.** Each case starts with one discarded warm-up. Playback runs at 4× where available. Steps count returned model states, including initialization where present. The runner checks each step ID in order. It measures five runs each for regression and MLP and 20 each for the other cases.
+
+| Preset and input | Steps | Wait intervals | Waiting FPS | Session FPS | Gap P95 (ms) | Gaps >25 ms | First result (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Linear regression · 1,200 points, 40 updates | 41 | 274 | 55.7 | 53.2 | 16.8 | 3.5% | 37.7 |
+| RBF SVM 2D · 36 points on two moons, C = 2, γ = 1 | 1 | 63 | 60.0 | 60.0 | 16.7 | 0.0% | 64.7 |
+| RBF SVM 3D · same two moons, C = 2, γ = 1 | 1 | 23 | 60.0 | 60.0 | 16.8 | 0.0% | 97.4 |
+| CART · 12 points, 3 classes, depth 2 | 1 | 20 | 60.0 | 60.0 | 16.8 | 0.0% | 32.2 |
+| K-Means · 6 points in 2D, K = 2, seed 35 | 3 | 66 | 60.0 | 60.0 | 16.8 | 0.0% | 31.2 |
+| PCA · 8 points in 3D, spread in three directions | 1 | 20 | 59.9 | 35.5 | 50.1 | 32.8% | 72.6 |
+| MLP · 16 XOR points, 80 epochs, seed 28 | 81 | 642 | 60.0 | 60.0 | 16.7 | 0.0% | 42.5 |
+| LeNet-5 · 7 → 0, two 28 × 28 images, seed 31 | 2 | 81 | 60.0 | 60.0 | 16.7 | 0.0% | 55.5 |
+| Transformer · `red fox runs`, decoder prefixes, seed 36 | 4 | 122 | 60.0 | 59.9 | 16.8 | 0.1% | 56.1 |
+
+- **Waiting FPS** uses the browser's `requestAnimationFrame` timestamps. Count each frame interval that overlaps a wait from Python's `computing` status to the first packet or from a playback acknowledgement to the next packet. Divide the number of intervals by their total duration in seconds. This measures browser responsiveness during requests, including transport. Short fits can overlap just one interval per run.
+- **Session FPS** covers the full interval from `computing` through the final UI update, including playback delays between packets. Gap P95 and the share of gaps over 25 ms use this same set of intervals. Both FPS columns measure browser frame cadence. A single model step may span many browser frames.
+- **First result** is the median time from sending `START` to the animation callback after the UI first shows a returned step. This allows a paint opportunity and estimates visual latency without measuring the physical display.
+
+#### Slider response
+
+The runner clicks alternately at the two ends of each range and checks the value sent to Python. After two warm-ups, it measures 20 releases per control from `pointerup` to the first result using the same display estimate. For multi-step runs this may be step 0. Regression, CART and K-Means include the 80 ms debounce. SVM applies changes on release.
+
+| Preset and range | P50 (ms) | P95 (ms) |
+| --- | ---: | ---: |
+| Linear regression · Learning rate 0.01 ↔ 0.5 | 125.9 | 128.6 |
+| RBF SVM 2D · Gamma (γ) 0.1 ↔ 8 | 76.3 | 90.3 |
+| RBF SVM 3D · Gamma (γ) 0.1 ↔ 8 | 77.4 | 79.0 |
+| CART · Maximum depth 1 ↔ 2 | 127.8 | 130.8 |
+| K-Means · Number of clusters (K) 1 ↔ 6 | 127.4 | 128.8 |
+
+#### Process memory
+
+Windows samples each case after its measured runs, before the slider checks. RAM is the process working set, summed over Chromium's processes for the browser column. VRAM is dedicated memory reported by Windows GPU counters for the same process IDs. Zero indicates no dedicated allocation detected at MiB precision. The same server and browser stay open throughout, so these snapshots include retained caches and shared pages. Peak usage and per-model allocations may differ. The runner omits unavailable counters.
+
+| After preset | Python RAM (MiB) | Chromium RAM (MiB) | Python VRAM (MiB) | Chromium VRAM (MiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Linear regression | 68 | 296 | 0 | 103 |
+| RBF SVM 2D | 141 | 318 | 0 | 140 |
+| RBF SVM 3D | 141 | 356 | 0 | 167 |
+| CART | 144 | 372 | 0 | 169 |
+| K-Means | 144 | 345 | 0 | 176 |
+| PCA | 145 | 329 | 0 | 206 |
+| MLP | 1080 | 320 | 113 | 208 |
+| LeNet-5 | 1183 | 343 | 113 | 213 |
+| Transformer | 1189 | 343 | 113 | 225 |
+
+**Where to investigate first.** On repeated PCA runs, 32.8% of frame intervals exceeded 25 ms. The browser averaged 59.9 FPS while waiting for Python and 35.5 FPS across the session. Profile the transition from the previous 3D scene to the new result before changing the PCA computation. The 20 short waits alone give limited information about rendering.
+
 ### Check session cancellation and memory
 
 Start the Studio, then run these checks from the repository root. The browser check needs the Chromium installation used by the other acceptance tests.

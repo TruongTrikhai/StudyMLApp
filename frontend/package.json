@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "bench:core": "vite build && node tests/benchmark.mjs",
     "test": "node --experimental-strip-types --test tests/protocol.test.ts tests/svm-field.test.ts tests/playback.test.ts tests/cart-tree.test.ts tests/pca-space.test.ts",
     "test:e2e": "node --experimental-strip-types --test tests/studio.e2e.mjs",
     "test:catalog": "node --experimental-strip-types --test --test-name-pattern=\"Core catalog\" tests/studio.e2e.mjs",
