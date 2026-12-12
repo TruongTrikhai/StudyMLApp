@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
-import { checkSessionResources } from './session-resources.mjs'
+import { checkSessionResources, observeResources } from './session-resources.mjs'
 import { decodeFrame } from '../src/core/protocol/protocol.ts'
 
 let browser
@@ -1243,6 +1243,53 @@ test('Engine 1: a new PCA run clears the previous result and lesson while waitin
   await page.getByRole('figure', { name: 'PCA projection' }).waitFor()
 })
 
+test('PCA reuses the WebGL scene on rerun and releases it on preset and plugin changes', async t => {
+  const page = await studio(t)
+  const catalog = page.getByLabel('Algorithm catalog')
+  const mode = page.getByLabel('Mode / dataset')
+  const plot = page.getByRole('img', { name: '3D point cloud and PC1–PC2 plane' })
+  async function run() {
+    await button(page, 'Run model').click()
+    await finished(page)
+    await plot.waitFor()
+  }
+  async function released(canvas) {
+    await page.waitForFunction(el => !el.isConnected && el.getContext('webgl2').isContextLost(), canvas)
+    await canvas.dispose()
+  }
+  await catalog.selectOption('pca')
+  await mode.selectOption({ label: '8 points in 3D · Spread in three directions' })
+  await run()
+  const canvas = await plot.elementHandle()
+  const original = await plot.screenshot()
+  await page.getByLabel('Selected point').selectOption('4')
+  await page.getByRole('slider', { name: 'Projection progress' }).press('End')
+  assert.ok(!original.equals(await plot.screenshot()), 'the selection and projection changed the scene')
+  const counts = await canvas.evaluateHandle(el => {
+    const gl = el.getContext('webgl2')
+    const calls = { createProgram: 0, createTexture: 0, drawElementsInstanced: 0 }
+    for (const name of Object.keys(calls)) {
+      const native = gl[name].bind(gl)
+      gl[name] = (...args) => { calls[name]++; return native(...args) }
+    }
+    return calls
+  })
+  await run()
+  assert.ok(await plot.evaluate((el, previous) => el === previous, canvas))
+  assert.ok(original.equals(await plot.screenshot()), 'the rerun draws the initial cloud again')
+  const calls = await counts.jsonValue()
+  await counts.dispose()
+  assert.ok(calls.drawElementsInstanced > 0, 'the reused canvas received a new point cloud draw')
+  assert.equal(calls.createProgram, 0)
+  assert.equal(calls.createTexture, 0)
+  await mode.selectOption({ label: '8 points in 3D · One dominant direction' })
+  await released(canvas)
+  await run()
+  const next = await plot.elementHandle()
+  await catalog.selectOption('')
+  await released(next)
+})
+
 test('PCA shows sample variance and signed coordinates in the displayed basis', async t => {
   const { dataset } = JSON.parse(readFileSync(new URL('../../tests/fixtures/pca-3d.json', import.meta.url), 'utf8'))
   const page = await studio(t)
@@ -2147,6 +2194,106 @@ test('switch from a computing RBF session to regression, then run both regressio
   await button(page, 'Run model').click()
   await finished(page)
   assert.equal(await metric(page, 'Correct predictions'), '10/10')
+})
+
+test('Cache window keeps both edges playable and drops packets when switching to PCA and back', async t => {
+  const page = await studio(t)
+  await page.evaluate(observeResources, false)
+  const cdp = await page.context().newCDPSession(page)
+  const catalog = page.getByLabel('Algorithm catalog')
+  const timeline = page.getByRole('slider', { name: 'Training history' })
+  const latest = 120, first = latest - 63
+  const at = step => page.locator('.playback-caption output')
+    .getByText(`Step ${step} / ${latest}`, { exact: true }).waitFor()
+  // Keep originals in the test process so the browser can release every packet.
+  const packets = [], requests = []
+  page.on('websocket', socket => {
+    let regression = false
+    socket.on('framesent', ({ payload }) => {
+      const message = JSON.parse(payload)
+      if (message.type === 'START') regression = message.algo_id === 'linear-regression'
+      if (regression && message.type === 'GET_SNAPSHOT') requests.push(message.step_id)
+    })
+    socket.on('framereceived', ({ payload }) => {
+      if (regression && Buffer.isBuffer(payload)) packets.push(payload)
+    })
+  })
+
+  // Keep two complete switches in the general suite. The dedicated memory check takes several minutes.
+  const cycles = process.env.npm_lifecycle_event === 'test:cache' ? 12 : 2
+  for (let cycle = 1; cycle <= cycles; cycle++) {
+    await page.getByLabel('Mode / dataset').selectOption({ label: 'Linear Regression · 1,200 points' })
+    await page.getByLabel('Speed').selectOption('4')
+    // Set both inputs in one debounce window. A slower fit keeps the two ends visually distinct.
+    await page.locator('.controls').evaluate((form, steps) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      for (const [name, value] of Object.entries({ learning_rate: 0.01, epochs: steps })) {
+        const input = form.elements.namedItem(name)
+        set.call(input, String(value))
+        input.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+    }, latest)
+    await finished(page)
+    await at(latest)
+    assert.equal(packets.length, latest + 1)
+    packets.forEach((packet, i) => assert.equal(packet.readUInt32LE(12), i))
+    const latestMetrics = await page.locator('.metrics').innerText()
+    const hint = await page.locator('#timeline-lock').innerText()
+    assert.match(hint, /Steps 0–56 are locked.*Restart from step 0/)
+    assert.equal(await timeline.getAttribute('aria-describedby'), 'timeline-lock')
+    assert.equal(await page.locator('.timeline').getAttribute('title'), hint)
+    const left = await page.locator('.timeline-track i').evaluate(el => parseFloat(el.style.left))
+    assert.ok(Math.abs(left - 100 * (first - 0.5) / latest) < 0.001)
+
+    await setRange(timeline, first)
+    await at(first)
+    const firstMetrics = await page.locator('.metrics').innerText()
+    assert.notEqual(firstMetrics, latestMetrics)
+    assert.ok(await button(page, 'Step back').isDisabled())
+    await timeline.press('ArrowLeft')
+    await timeline.press('Home')
+    assert.equal(await timeline.inputValue(), String(first))
+    assert.equal(await page.locator('.metrics').innerText(), firstMetrics)
+    assert.deepEqual(requests, [first])
+    await button(page, 'Step forward').click()
+    await at(first + 1)
+    await timeline.press('End')
+    await at(latest)
+    assert.ok(await button(page, 'Step forward').isDisabled())
+    await button(page, 'Step back').click()
+    await at(latest - 1)
+    await button(page, 'Step forward').click()
+    await at(latest)
+
+    // Play from the end wraps to the first available step. The newest frame is already local.
+    await button(page, 'Play').click()
+    await button(page, 'Pause').waitFor()
+    await button(page, 'Play').waitFor()
+    await at(latest)
+    assert.equal(await page.locator('.metrics').innerText(), latestMetrics)
+    assert.deepEqual(requests, [first, first + 1, latest - 1, ...Array.from({ length: 63 }, (_, i) => first + i)])
+    assert.equal(packets.length, latest + 1 + requests.length)
+    requests.forEach((id, i) => assert.ok(packets[latest + 1 + i].equals(packets[id]), 'snapshot ' + id))
+    packets.length = requests.length = 0
+
+    await catalog.selectOption('pca')
+    await button(page, 'Run model').click()
+    await page.getByRole('img', { name: /3D point cloud/ }).waitFor()
+    await catalog.selectOption('linear-regression')
+    await page.locator('.work-status').getByText('Ready', { exact: true }).waitFor()
+    assert.equal(await page.locator('.playback-caption output').innerText(), 'No steps yet')
+    assert.equal(await page.locator('#timeline-lock').count(), 0)
+    assert.equal(await page.locator('.metrics dd').count(), 0)
+    await page.waitForFunction(() => {
+      const { sockets, textures, contexts, keyListeners } = window.sessionAudit.counts()
+      return sockets === 0 && textures === 0 && contexts === 0 && keyListeners === 0
+    })
+    assert.equal(await page.evaluate(() => window.sessionAudit.counts().cancelled), 2 * cycle)
+    await cdp.send('HeapProfiler.collectGarbage')
+    assert.deepEqual(await page.evaluate(() => window.sessionAudit.retained()), { frames: 0, contexts: 0 })
+    const { usedSize, backingStorageSize } = await cdp.send('Runtime.getHeapUsage')
+    t.diagnostic(`Cache cycle ${cycle} | JS heap ${(usedSize / 2**20).toFixed(2)} MiB | backing storage ${(backingStorageSize / 2**20).toFixed(2)} MiB`)
+  }
 })
 
 test('seek a cached heavy step, reject an evicted step and reset without displaying the previous run', async t => {

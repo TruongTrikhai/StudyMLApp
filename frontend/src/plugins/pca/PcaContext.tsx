@@ -23,12 +23,13 @@ function readResult(frame: Frame, dataset: number[][]) {
 
 function useModel({ frame, preset }: SceneProps) {
   const [phase, setPhase] = useState<Phase>('center')
-  const [selection, setSelection] = useState<{ frame: Frame; index: number } | null>(null)
+  const [selection, setSelection] = useState<{ sessionId: number; index: number } | null>(null)
   const result = useMemo(() => frame && readResult(frame, preset.dataset), [frame, preset.dataset])
-  const index = selection && selection.frame === frame ? selection.index : 0
+  const sessionId = frame?.sessionId
+  const index = selection && selection.sessionId === sessionId ? selection.index : 0
   const selectPoint = useCallback((i: number) => {
-    if (frame) setSelection({ frame, index: i })
-  }, [frame])
+    if (sessionId !== undefined) setSelection({ sessionId, index: i })
+  }, [sessionId])
   return { result, dataset: preset.dataset, index, selectPoint, phase, setPhase }
 }
 

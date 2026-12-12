@@ -1,13 +1,15 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import type { SceneProps } from '../../registry'
-import ProjectionPlot from './ProjectionPlot'
+import ProjectionPlot, { useProjectionPlot } from './ProjectionPlot'
 import { coordinate, number, percent, triple, usePca } from './PcaContext'
 import type { PcaSpace } from './space'
 import './results.css'
 
 export { Provider } from './PcaContext'
 
-function ProjectionFigure({ space, scores }: { space: PcaSpace; scores: ArrayLike<number> }) {
+function ProjectionFigure({ plot, space, scores }: {
+  plot: ReturnType<typeof useProjectionPlot>; space: PcaSpace; scores: ArrayLike<number>
+}) {
   const { dataset, index, selectPoint, phase } = usePca()
   const [progress, setProgress] = useState(0)
   const [playFrom, setPlayFrom] = useState<number | null>(null)
@@ -35,7 +37,7 @@ function ProjectionFigure({ space, scores }: { space: PcaSpace; scores: ArrayLik
   }
   return <figure className="pca-figure" aria-label="PCA projection">
     <figcaption>PC1–PC2 projection plane</figcaption>
-    <ProjectionPlot space={space} index={index} progress={t} phase={phase} onPick={selectPoint} />
+    <ProjectionPlot plot={plot} space={space} index={index} progress={t} phase={phase} onPick={selectPoint} />
     <p className="pca-focus-note">{phase === 'center' ? 'Centering · The green arrow runs from μ to the original location of point ' + (index + 1) + '.'
       : phase === 'project' ? 'Projection · The purple arrow runs from μ to the projection of point ' + (index + 1) + ' onto PC1–PC2.'
       : 'Variance · Each purple segment joins an original point to its projection. Its length is the magnitude of the PC3 coordinate discarded by the projection.'}</p>
@@ -68,6 +70,7 @@ function ProjectionFigure({ space, scores }: { space: PcaSpace; scores: ArrayLik
 
 export default function PcaResults({ frame, preset }: SceneProps) {
   const { result } = usePca()
+  const plot = useProjectionPlot()
   if (!frame) return <p className="pca-results">Run the model to see the principal axes and projected coordinates.</p>
   if (!result) {
     return <p role="alert">The PCA result is incomplete or has the wrong shape.</p>
@@ -76,7 +79,7 @@ export default function PcaResults({ frame, preset }: SceneProps) {
 
   return <section className="pca-results" aria-label="PCA results">
     <p>Sample mean <strong>{triple(mean)}</strong></p>
-    <ProjectionFigure key={frame.sessionId} space={space} scores={scores} />
+    <ProjectionFigure key={frame.sessionId} plot={plot} space={space} scores={scores} />
     <div className="pca-table">
       <table>
         <caption>Principal axes</caption>

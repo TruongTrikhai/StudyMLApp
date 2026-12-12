@@ -1,6 +1,7 @@
 import asyncio
 import gc
 import json
+import math
 import os
 import struct
 import subprocess
@@ -14,7 +15,7 @@ from unittest.mock import patch
 
 import torch
 
-from app.session import GetSnapshot, SessionManager, Start
+from app.session import Ack, GetSnapshot, SessionManager, Start
 from app.torch_runtime import select_device
 
 
@@ -50,6 +51,52 @@ class RecordingSocket:
 
 
 class SessionResourceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_full_cache_releases_every_packet_on_switch(self):
+        asyncio.get_running_loop().slow_callback_duration = 2
+        dataset = []
+        for i in range(1200):
+            x = -3 + 6 * i / 1199
+            dataset.append([x, 2 * x + 1 + 0.4 * math.sin(i)])
+
+        # Drive the real runner one ACK at a time without keeping a second copy of the frames.
+        socket = RecordingSocket()
+        session = SessionManager(socket, use_tensors=True)
+        self.addAsyncCleanup(session.close)
+        for sid in range(1, 13):
+            socket.frames.clear()
+            socket.states.clear()
+            socket.first_frame.clear()
+            await session.start(Start(type="START", session_id=sid, algo_id="linear-regression",
+                                      dataset=dataset, params={"epochs": 120, "learning_rate": 0.01}))
+            async with asyncio.timeout(30):
+                for step in range(121):
+                    await socket.first_frame.wait()
+                    socket.first_frame.clear()
+                    self.assertEqual(socket.frames[-1], (sid, step))
+                    self.assertEqual(list(session.heavy_frames), list(range(max(0, step - 63), step + 1)))
+                    self.assertEqual(socket.states[-1]["cache_window"], session.cache_window)
+                    session.ack(Ack(type="ACK", session_id=sid, last_step_id=step))
+                await session.task
+            self.assertEqual(socket.states[-1]["state"], "done")
+            self.assertEqual(session.cache_window, [57, 120])
+            cache_bytes = sum(map(len, session.heavy_frames.values()))
+            self.assertEqual(cache_bytes, 64 * len(session.heavy_frames[120]))
+            for step in (57, 120, 56):
+                await session.snapshot(GetSnapshot(type="GET_SNAPSHOT", session_id=sid, step_id=step))
+            self.assertEqual(socket.frames[121:], [(sid, 57), (sid, 120)])
+            self.assertEqual(socket.states[-1]["type"], "SNAPSHOT_MISS")
+            self.assertEqual(socket.states[-1]["step_id"], 56)
+            self.assertEqual(socket.states[-1]["cache_window"], [57, 120])
+            await session.cancel(explicit=True)
+            self.assertFalse(session.heavy_frames)
+            self.assertIsNone(session.cache_window)
+            self.assertIsNone(session.task)
+            self.assertIsNone(session.plugin)
+            if sid in (1, 4, 8, 12):
+                rss = await asyncio.to_thread(working_set_bytes)
+                print(f"Cache cycle {sid} | full {cache_bytes} B, after cancel 0 B | "
+                      f"working set {rss / 2**20:.2f} MiB", flush=True)
+
     async def test_switches_drop_workers_hooks_models_and_cached_frames(self):
         # Cold PyTorch startup and full garbage collection can span multiple event-loop ticks.
         asyncio.get_running_loop().slow_callback_duration = 2

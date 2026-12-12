@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Playback, emptyPlayback } from '../src/core/playback/playback.ts'
+import { Playback, emptyPlayback, lockedRanges } from '../src/core/playback/playback.ts'
 
 function frame(stepId: number) { return { sessionId: 1, stepId, tensors: [] } }
 function setup(stepMs?: number) {
@@ -11,22 +11,48 @@ function setup(stepMs?: number) {
   return { player, view, acks, requests, shown }
 }
 
-test('500 small steps replay locally and a final-only preview starts at its actual step', () => {
+test('500 small steps replay locally and a final-only preview starts at its actual step', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
   const { player, view, shown, requests } = setup()
+  player.reset(true)
   for (let id = 0; id < 503; id++) player.append(frame(id), false)
   player.finish()
   assert.deepEqual(view.state.available, [[3, 502]])
-  player.seek(3)
+  assert.deepEqual(lockedRanges(view.state), [[0, 2]])
+  player.play()
+  assert.equal(shown.at(-1), 3)
   player.step(-1)
   player.seek(2)
   assert.equal(shown.at(-1), 3)
+  player.play()
+  for (let i = 0; i < 500; i++) t.mock.timers.tick(120)
+  assert.deepEqual(shown.slice(-500), Array.from({ length: 500 }, (_, i) => i + 3))
+  assert.equal(view.state.playing, false)
   player.step(1)
-  assert.equal(shown.at(-1), 4)
+  assert.equal(view.state.cursor, 502)
   assert.deepEqual(requests, [])
   player.reset()
+  assert.deepEqual(lockedRanges(view.state), [])
   player.append(frame(40), false)
   player.finish()
   assert.deepEqual([view.state.first, view.state.latest, view.state.cursor], [40, 40, 40])
+  assert.deepEqual(lockedRanges(view.state), [])
+})
+
+test('expired snapshots leave local steps on both sides playable', () => {
+  const { player, view, shown, requests } = setup()
+  for (let id = 0; id < 7; id++) player.append(frame(id), id % 2 === 1)
+  player.finish()
+  player.window([3, 5])
+  player.seek(5)
+  player.snapshot(5, null)
+  assert.deepEqual(lockedRanges(view.state), [[1, 1], [5, 5]])
+  for (const id of [1, 2, 4, 5, 6]) player.seek(id)
+  assert.deepEqual(shown, [0, 2, 4, 6])
+  assert.deepEqual(requests, [5])
+  player.reset()
+  player.snapshot(5, frame(5))
+  assert.deepEqual(view.state, emptyPlayback)
 })
 
 test('a plugin can pace its iterations at the selected playback speed', t => {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-function observeResources() {
+export function observeResources(injectLateFrames = true) {
   let sockets = 0, cancelled = 0, lateFrames = 0, lastPacket
   let frameRefs = [], contextRefs = []
   let switchOnUpdate = false
@@ -41,7 +41,7 @@ function observeResources() {
           }
           frameRefs.push(new WeakRef(event.data))
           // Keep a separate copy for the next switch so the audit does not pin the app's buffer.
-          lastPacket = event.data.slice(0)
+          if (injectLateFrames) lastPacket = event.data.slice(0)
         } else {
           const status = JSON.parse(event.data)
           if (switchOnUpdate && status.state === 'computing' && status.revision === 1) {

@@ -122,7 +122,7 @@ In **Layer space**, choose **Training point #7 (0.6, -0.6)** or click its marker
 
 In **Linear / Logistic Regression**, select **Pause** to hold the scene. Use **Step back**, **Step forward**, or the **Training history** slider to inspect a step's predictions and loss. **Play** resumes at a speed from 0.25× to 4×. **Restart from step 0** opens a new session with the current parameters and pauses at the first step.
 
-To test the cache limit, choose **Linear Regression · 1,200 points**, set **Training steps** to 70, and click **Run model** when enabled. After step 70 you can revisit steps 7–70. Steps 0–6 appear as a shaded, striped range. Python keeps the latest 64 heavy steps and returns the original data on rewind. For small datasets the browser stores up to 500 lightweight steps and replays them directly.
+To test the cache limit, choose **Linear Regression · 1,200 points**, set **Training steps** to 70, and click **Run model** when enabled. After step 70 you can revisit steps 7–70. The striped area and its tooltip mark steps 0–6 as locked. Python keeps the latest 64 heavy steps and returns the original data on rewind. The browser replays up to 500 lightweight steps locally. [Check both cache limits](#verify-the-playback-cache-limits)
 
 ## Development and testing
 
@@ -248,7 +248,48 @@ Windows samples each case after its measured runs, before the slider checks. RAM
 | LeNet-5 | 1183 | 343 | 113 | 213 |
 | Transformer | 1189 | 343 | 113 | 225 |
 
-**Where to investigate first.** On repeated PCA runs, 32.8% of frame intervals exceeded 25 ms. The browser averaged 59.9 FPS while waiting for Python and 35.5 FPS across the session. Profile the transition from the previous 3D scene to the new result before changing the PCA computation. The 20 short waits alone give limited information about rendering.
+#### PCA reruns
+
+The 3D PCA plot used to discard its WebGL context every time **Run model** cleared the previous result. The preset now owns the renderer. If the axes, plane extents, points and projections match the new result, it reuses the scene. A new run still removes the plot while waiting for Python and resets the camera, point selection and projection progress. Changing datasets or leaving PCA releases the scene.
+
+We traced WebGL calls over five reruns at a fixed size. Each rerun previously drew the scene three times (79 draw calls), created one context and eight shader programs, and uploaded four label textures. The revised build drew the scene once (26 draw calls) and reused those GPU resources on all five reruns.
+
+The table compares the **Spread in three directions** case across two complete runs of `bench:core` on the reference machine. Each includes one warm-up and 20 measured PCA runs.
+
+| Measurement | Baseline | With reuse |
+| --- | ---: | ---: |
+| Waiting FPS | 59.9 | 60.0 |
+| Session FPS | 35.5 | 60.0 |
+| Frame gap P95 | 50.1 ms | 16.7 ms |
+| Gaps over 25 ms | 32.8% | 0.0% |
+| Median time to the first result | 72.6 ms | 32.5 ms |
+
+Idle cadence at startup differed between the two full benchmarks (38.3 and 60.0 FPS). We also tested PCA alone in two sets of 20 reruns per build, reversing the build order for the second set. Both builds reached 60.0 session FPS in isolation. The trace confirms fewer draw calls. The full benchmark cannot isolate how much of the FPS change came from this optimization.
+
+The 60 FPS target applies to browser cadence during reruns. PCA returns one step per fit and still creates the scene on first use.
+
+### Verify the playback cache limits
+
+Start Studio with the Playwright Chromium shell installed. Run these checks in a second terminal at the repository root. The dedicated browser test repeats the switch 12 times and can take several minutes. The general `test:e2e` suite runs two cycles.
+
+```shell
+pnpm --filter studio-frontend test:cache
+pnpm --filter studio-frontend test
+uv run --directory backend --locked python -m unittest discover -s tests -p test_session_resources.py -k full_cache
+```
+
+To check the same boundaries manually, follow these steps in one tab.
+
+1. Choose **Linear Regression · 1,200 points**, set **Learning rate** to 0.01, **Training steps** to 120 and **Speed** to 4×. Wait until **Run model** is enabled and click it to apply both settings to a fresh run. The slower learning rate keeps the metrics at the two ends visibly different.
+2. After step 120, the striped section and its tooltip identify steps 0–56 as locked. Select step 57. **Step back** is disabled and pressing the left arrow keeps the same result. Step forward to 58, jump to 120 with End, then step back to 119 and forward to 120.
+3. Press **Play** at the end to replay steps 57–120. To recover an expired step, choose **Restart from step 0**. This starts a new session and pauses at the beginning.
+4. Switch to **PCA**, run the projection, then return to regression. The timeline should say **No steps yet** with no lock notice or previous metrics.
+
+**Windows measurements.** The browser check ran 12 cycles in one Chromium tab with SwiftShader. Each cycle compared all 66 requested snapshots byte for byte against the original packets, including three manual seeks and 63 replay requests. The latest step was already in the browser. After each switch back to regression and a garbage collection, the browser retained zero packet buffers or WebGL contexts from the closed sessions. No tracked textures, sockets or orbit-control keyboard listeners remained. Buffer backing storage stayed at 3.99 MiB. The JavaScript heap grew from 9.53 MiB in cycle 1 to 10.55 MiB in cycle 6 and 10.81 MiB in cycle 12. These measurements cover the observed cycles and do not establish a long-term heap limit.
+
+The separate Python check verified the exact cache contents after every packet. With 1,200 points, the 64 retained packets occupied 312,320 bytes before cancellation and zero afterward in all 12 cycles. Python returned steps 57 and 120 and reported a cache miss for step 56. With this test running alone, the Python process working set measured 500.72, 499.81, 499.39 and 499.38 MiB after cycles 1, 4, 8 and 12. These readings include the interpreter and imported libraries.
+
+The playback unit test supplies 503 lightweight steps and replays all 500 retained steps (3–502) without requesting a snapshot. It also checks gaps between local and server-backed steps.
 
 ### Check session cancellation and memory
 

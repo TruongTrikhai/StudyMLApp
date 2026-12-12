@@ -15,6 +15,19 @@ export const emptyPlayback: PlaybackState = {
   first: null, latest: null, cursor: null, target: null, available: [], playing: false, ended: false, speed: 1,
 }
 
+// Local steps can remain playable on either side of an expired server snapshot.
+export function lockedRanges({ first, latest, available }: PlaybackState): Interval[] {
+  if (first === null || latest === null) return []
+  const gaps: Interval[] = []
+  let next = first
+  for (const [start, end] of available) {
+    if (next < start) gaps.push([next, start - 1])
+    next = end + 1
+  }
+  if (next <= latest) gaps.push([next, latest])
+  return gaps
+}
+
 // Retain at most 500 small packets. Heavy entries contain only a step ID.
 export class Playback {
   private small = new Map<number, Frame>()

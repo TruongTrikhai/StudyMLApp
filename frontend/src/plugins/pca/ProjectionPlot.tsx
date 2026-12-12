@@ -1,12 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { axisLabel, disposeAxisLabel } from '../../core/scene/axisLabel'
 import type { PcaSpace } from './space'
 import type { Phase } from './PcaContext'
 
-function populate(scene: THREE.Scene, space: PcaSpace) {
-  const { axes, halfSizes, points } = space
+function populate(scene: THREE.Scene, { axes, halfSizes, points, feet }: PcaSpace) {
   const origin = new THREE.Vector3()
   const corner = (a: number, b: number) => axes[0].clone().multiplyScalar(a * halfSizes[0])
     .addScaledVector(axes[1], b * halfSizes[1])
@@ -58,7 +57,7 @@ function populate(scene: THREE.Scene, space: PcaSpace) {
     new THREE.LineBasicMaterial({ color: '#976fa6', ...overlay }))
   const vector = new THREE.ArrowHelper(axes[0], origin, 1, '#00786b')
   const discarded = new THREE.LineSegments(
-    new THREE.BufferGeometry().setFromPoints(points.flatMap((point, i) => [point, space.feet[i]])),
+    new THREE.BufferGeometry().setFromPoints(points.flatMap((point, i) => [point, feet[i]])),
     new THREE.LineBasicMaterial({ color: '#85569a', ...overlay }))
   discarded.renderOrder = 3
   // Keep the dot and hollow marker readable on either side of the translucent plane.
@@ -71,10 +70,14 @@ function populate(scene: THREE.Scene, space: PcaSpace) {
   let focus: Phase | null = null
   return {
     foot, labels,
-    positionAt(index: number, target: THREE.Vector3) {
-      return space.positionAt(index, progress, target)
+    get progress() { return progress },
+    // Compare only the geometry. The previous packet and its coordinate functions can be released.
+    matches(next: PcaSpace) {
+      return points.length === next.points.length &&
+        axes.every((axis, i) => axis.equals(next.axes[i]) && halfSizes[i] === next.halfSizes[i]) &&
+        points.every((point, i) => point.equals(next.points[i]) && feet[i].equals(next.feet[i]))
     },
-    update(index: number, t: number, phase: Phase) {
+    update(space: PcaSpace, index: number, t: number, phase: Phase) {
       if (t !== progress) {
         for (let i = 0; i < points.length; i++) {
           space.positionAt(i, t, moving)
@@ -85,7 +88,7 @@ function populate(scene: THREE.Scene, space: PcaSpace) {
       }
       if (index !== selectedIndex || phase !== focus) {
         source.position.copy(points[index])
-        foot.position.copy(space.feet[index])
+        foot.position.copy(feet[index])
         residual.geometry.setFromPoints([source.position, foot.position])
         residual.geometry.computeBoundingSphere()
         const onPlane = phase === 'project'
@@ -107,23 +110,60 @@ function populate(scene: THREE.Scene, space: PcaSpace) {
   }
 }
 
-export default function ProjectionPlot({ space, index, progress, phase, onPick }: {
+function createPlot(space: PcaSpace) {
+  const canvas = document.createElement('canvas')
+  let renderer: THREE.WebGLRenderer
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }) }
+  catch { return null }
+  canvas.setAttribute('role', 'img')
+  canvas.setAttribute('aria-label', '3D point cloud and PC1–PC2 plane')
+  renderer.setClearColor('#f6faf7')
+  const scene = new THREE.Scene()
+  const drawing = populate(scene, space)
+  return {
+    renderer, scene, drawing,
+    dispose() {
+      scene.traverse(object => {
+        if (object instanceof THREE.Sprite) disposeAxisLabel(object)
+        if (object instanceof THREE.InstancedMesh) object.dispose()
+        if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
+          object.geometry.dispose()
+          object.material.dispose()
+        }
+      })
+      renderer.dispose()
+      renderer.forceContextLoss()
+    },
+  }
+}
+
+// A preset owns one GPU scene. The figure and its controls still unmount between runs.
+export function useProjectionPlot() {
+  const plot = useRef<ReturnType<typeof createPlot>>(null)
+  useEffect(() => () => {
+    plot.current?.dispose()
+    plot.current = null
+  }, [])
+  return plot
+}
+
+export default function ProjectionPlot({ plot, space, index, progress, phase, onPick }: {
+  plot: ReturnType<typeof useProjectionPlot>
   space: PcaSpace; index: number; progress: number; phase: Phase; onPick: (index: number) => void
 }) {
   const host = useRef<HTMLDivElement>(null)
   const update = useRef<((index: number, progress: number, phase: Phase) => void) | null>(null)
   const [unavailable, setUnavailable] = useState(false)
-  useEffect(() => {
-    const canvas = document.createElement('canvas')
-    let renderer: THREE.WebGLRenderer
-    try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }) }
-    catch { setUnavailable(true); return }
+  useLayoutEffect(() => {
+    if (plot.current && (plot.current.renderer.getContext().isContextLost() || !plot.current.drawing.matches(space))) {
+      plot.current.dispose()
+      plot.current = null
+    }
+    plot.current ??= createPlot(space)
+    if (!plot.current) { setUnavailable(true); return }
+    const { renderer, scene, drawing } = plot.current
+    const canvas = renderer.domElement
     host.current!.appendChild(canvas)
-    canvas.setAttribute('role', 'img')
-    canvas.setAttribute('aria-label', '3D point cloud and PC1–PC2 plane')
-    renderer.setClearColor('#f6faf7')
-    const scene = new THREE.Scene()
-    const drawing = populate(scene, space)
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 20)
     const [pc1, pc2, pc3] = space.axes
     const handedness = Math.sign(pc1.clone().cross(pc2).dot(pc3))
@@ -139,10 +179,15 @@ export default function ProjectionPlot({ space, index, progress, phase, onPick }
       renderer.render(scene, camera)
     }
     controls.addEventListener('change', render)
-    update.current = (i, t, phase) => { drawing.update(i, t, phase); render() }
-    const resize = () => {
+    update.current = (i, t, phase) => { drawing.update(space, i, t, phase); render() }
+    const size = new THREE.Vector2()
+    const resize = (initial: boolean) => {
       const { clientWidth: width, clientHeight: height } = canvas
       if (!width || !height) return
+      const ratio = Math.min(window.devicePixelRatio, 2)
+      renderer.getSize(size)
+      const changed = width !== size.x || height !== size.y || ratio !== renderer.getPixelRatio()
+      if (!changed && !initial) return
       const aspect = width / height
       const halfHeight = Math.max(0.86, 1.48 / aspect)
       camera.left = -halfHeight * aspect
@@ -152,13 +197,13 @@ export default function ProjectionPlot({ space, index, progress, phase, onPick }
       camera.updateProjectionMatrix()
       const labelHeight = Math.max(0.14, 24 * (2 * halfHeight / height))
       for (const label of drawing.labels) label.scale.set(2 * labelHeight, labelHeight, 1)
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-      renderer.setSize(width, height, false)
-      render()
+      if (changed) renderer.setDrawingBufferSize(width, height, ratio)
+      // The first update draws the selected point and the correctly sized scene together.
+      if (!initial) render()
     }
-    const observer = new ResizeObserver(resize)
+    resize(true)
+    const observer = new ResizeObserver(() => resize(false))
     observer.observe(canvas)
-    resize()
 
     let press: { id: number; x: number; y: number } | null = null
     const cancelPick = () => { press = null }
@@ -176,7 +221,7 @@ export default function ProjectionPlot({ space, index, progress, phase, onPick }
       const screen = new THREE.Vector3()
       let nearest = -1, distance = 10, depth = Infinity
       space.points.forEach((_, i) => {
-        drawing.positionAt(i, screen).project(camera)
+        space.positionAt(i, drawing.progress, screen).project(camera)
         const dx = rect.left + (1 + screen.x) * rect.width / 2 - e.clientX
         const dy = rect.top + (1 - screen.y) * rect.height / 2 - e.clientY
         const d = Math.hypot(dx, dy)
@@ -199,20 +244,10 @@ export default function ProjectionPlot({ space, index, progress, phase, onPick }
       canvas.removeEventListener('pointermove', move)
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', cancelPick)
-      scene.traverse(object => {
-        if (object instanceof THREE.Sprite) disposeAxisLabel(object)
-        if (object instanceof THREE.InstancedMesh) object.dispose()
-        if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
-          object.geometry.dispose()
-          object.material.dispose()
-        }
-      })
       canvas.remove()
-      renderer.dispose()
-      renderer.forceContextLoss()
     }
-  }, [space, onPick])
-  useEffect(() => { update.current?.(index, progress, phase) }, [space, index, progress, phase])
+  }, [plot, space, onPick])
+  useLayoutEffect(() => { update.current?.(index, progress, phase) }, [space, index, progress, phase])
   return <div ref={host} className="pca-viewport">{unavailable &&
     <p role="status">The 3D scene requires WebGL 2. You can still select a point to view its coordinates below.</p>}</div>
 }
