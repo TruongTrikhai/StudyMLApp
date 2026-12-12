@@ -21,6 +21,7 @@ export type Metric = { label: string; value: string }
 export interface LessonProps { preset: Preset; step: number | null; finalEpoch: boolean }
 export interface SceneProps { frame: Frame | null; preset: Preset; playbackStepMs?: number; onEditPreset?: (preset: Preset) => void }
 export type SceneProvider = ComponentType<PropsWithChildren<SceneProps>>
+export type ModelControls = ComponentType<{ onValidityChange: (valid: boolean) => void }>
 export type SceneAdapter = (canvas: HTMLCanvasElement, preset: Preset) => {
   apply(frame: Frame): Metric[]
   highlight?(target: SceneTarget | null): void
@@ -51,7 +52,7 @@ interface AlgorithmMetadata {
 type CanvasLoader = () => Promise<{ default: SceneAdapter }>
 export type AlgorithmPlugin = AlgorithmMetadata & (
   | { sceneAdapter: CanvasLoader; scene3D?: CanvasLoader; sceneComponent?: never }
-  | { sceneComponent: () => Promise<{ default: ComponentType<SceneProps>; Provider?: SceneProvider; Controls?: ComponentType }>; sceneAdapter?: never; scene3D?: never }
+  | { sceneComponent: () => Promise<{ default: ComponentType<SceneProps>; Provider?: SceneProvider; Controls?: ModelControls }>; sceneAdapter?: never; scene3D?: never }
 )
 
 const metadata = import.meta.glob<AlgorithmPlugin>('../plugins/*/index.ts', { eager: true, import: 'default' })

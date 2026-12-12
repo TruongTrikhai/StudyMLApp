@@ -82,7 +82,17 @@ a { color: #26574c; text-underline-offset: 3px; }
 .controls { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; }
 .controls h3, .controls p { margin: 0; }
 .preset-name, .work-status { font-size: .88rem; line-height: 1.5; }
-.work-status { color: #38534b; }
+.model-inputs { display: grid; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.run-feedback { padding: 10px 12px; border-radius: 8px; color: #245345; background: #eef6f1; }
+.run-feedback[data-pending=true] { color: #714712; background: #fff5df; }
+.run-feedback[data-invalid=true] { color: #892f25; background: #fff1ed; }
+.work-status { display: flex; gap: 8px; align-items: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+.work-status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.run-feedback small { display: block; margin-top: 4px; line-height: 1.4; }
+.run-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.run-actions button { flex: 1 0 auto; padding: 10px 12px; font-size: .9rem; }
+.controls [role=alert] { padding: 10px 12px; border-radius: 8px; color: #892f25; background: #fff1ed; line-height: 1.45; }
+.controls input[aria-invalid=true] { border-color: #a53b2e; }
 .scene-pane { min-width: 0; padding: 16px; }
 .scene-pane canvas { display: block; width: 100%; height: clamp(225px, 31vw, 320px); background: #f7faf7; border-radius: 6px; }
 .scene-legend { padding: 12px 0; font-size: .8rem; color: #42574d; }
@@ -92,7 +102,7 @@ a { color: #26574c; text-underline-offset: 3px; }
 .legend-dashed { border-top: 2px dashed #a86b31; }
 .legend-support { width: 12px; height: 12px; border: 1.5px solid #283b40; border-radius: 50%; }
 .scene-stage { position: relative; }
-.scene-stage[aria-busy=true] canvas { opacity: .7; }
+.scene-stage[aria-busy=true] canvas, .scene-stage[data-previous=true] > :first-child { opacity: .65; }
 .computing-badge { position: absolute; top: 8px; right: 8px; padding: 4px 9px; background: #173e39; color: white; border-radius: 5px; font-size: .82rem; pointer-events: none; }
 .view-switch { display: flex; justify-content: flex-end; gap: 4px; margin: 0 0 8px; }
 .view-switch small { margin-right: auto; align-self: center; color: #42574d; }

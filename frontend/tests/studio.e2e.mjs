@@ -123,6 +123,11 @@ test('Core catalog opens every preset with its input limits, controls and three 
 test('Core catalog applies live model sliders while held and SVM sliders on release', async t => {
   const page = await studio(t)
   await page.clock.install()
+  const commands = []
+  page.on('websocket', ws => ws.on('framesent', ({ payload }) => {
+    const cmd = JSON.parse(payload)
+    if (cmd.algo_id === 'svm' || cmd.type === 'UPDATE_PARAMS') commands.push(cmd)
+  }))
   for (const [id, label, value] of [
     ['linear-regression', 'Training steps', 2], ['cart', 'Maximum depth', 1],
     ['k-means', 'Number of clusters (K)', 3], ['svm', 'Penalty C', 4],
@@ -132,11 +137,126 @@ test('Core catalog applies live model sliders while held and SVM sliders on rele
     await setRange(slider, value)
     await page.clock.runFor(200)
     if (id === 'svm') {
-      assert.equal(await page.locator('.work-status').innerText(), 'Ready')
+      assert.equal(await page.locator('.work-status').innerText(), 'Awaiting release')
+      assert.ok(await button(page, 'Run model').isDisabled())
+      assert.equal(commands.length, 0)
       await slider.dispatchEvent('pointerup')
     }
     await finished(page)
   }
+  assert.equal(commands.length, 1)
+  assert.equal(commands[0].params.C, 4)
+})
+
+test('Run feedback blocks an oversized dataset before mounting the scene and recovers on a valid preset', async t => {
+  const page = await studio(t)
+  const sample = JSON.parse(readFileSync(new URL('../../tests/fixtures/k-means-2d.json', import.meta.url), 'utf8'))
+  const dataset = Array(5001).fill([0, 1])
+  await page.route('**/tests/fixtures/k-means-2d.json*', route => route.fulfill({
+    contentType: 'application/javascript', body: 'export default ' + JSON.stringify({ ...sample, dataset }),
+  }))
+  const sockets = []
+  page.on('websocket', socket => sockets.push(socket.url()))
+  await page.getByLabel('Algorithm catalog').selectOption('k-means')
+  assert.match(await page.getByRole('alert').innerText(), /5,001 points.*limit is 5,000.*Choose another dataset/)
+  assert.ok(await button(page, 'Run model').isDisabled())
+  assert.equal(await page.locator('.scene-stage').count(), 0)
+  assert.equal(sockets.length, 0)
+  await page.getByLabel('Mode / dataset').selectOption('1')
+  await page.locator('.work-status').getByText('Ready', { exact: true }).waitFor()
+  assert.equal(await page.getByRole('alert').count(), 0)
+  await page.getByLabel('Speed').selectOption('4')
+  await button(page, 'Run model').click()
+  await finished(page)
+  assert.equal(sockets.length, 1)
+})
+
+test('Run feedback coalesces rapid changes and distinguishes a preview from a full run', async t => {
+  const page = await studio(t)
+  const updates = []
+  page.on('websocket', ws => ws.on('framesent', ({ payload }) => {
+    const cmd = JSON.parse(payload)
+    if (cmd.type === 'UPDATE_PARAMS') updates.push(cmd.params)
+  }))
+  await setRange(page.getByRole('slider', { name: 'Training steps' }), 3)
+  await finished(page)
+  const pending = await page.locator('[name=learning_rate]').evaluate(input => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    for (const value of [0.1, 0.2, 0.4, 0.3, 0.05]) {
+      set.call(input, String(value))
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    return {
+      status: document.querySelector('.work-status').textContent,
+      previous: document.querySelector('.scene-stage').dataset.previous,
+      busy: document.querySelector('.scene-stage').getAttribute('aria-busy'),
+      runDisabled: document.querySelector('.controls [type=submit]').disabled,
+      timelineDisabled: document.querySelector('#timeline').disabled,
+    }
+  })
+  assert.deepEqual(pending, { status: 'Updating', previous: 'true', busy: 'true', runDisabled: true, timelineDisabled: true })
+  await finished(page)
+  assert.deepEqual(updates, [{ learning_rate: 0.05, epochs: 3 }])
+  assert.match(await page.locator('.run-feedback').innerText(), /Final step only.*Run model/)
+  assert.equal(await page.locator('.computing-badge').count(), 0)
+  assert.equal(await page.locator('#timeline').getAttribute('min'), '3')
+  const preview = await page.locator('.metrics').innerText()
+  await button(page, 'Run model').click()
+  await finished(page)
+  assert.equal(await page.locator('.metrics').innerText(), preview)
+  assert.equal(await page.locator('#timeline').getAttribute('min'), '0')
+  assert.ok(await button(page, 'Play').isEnabled())
+  assert.doesNotMatch(await page.locator('.run-feedback').innerText(), /Final step only/)
+})
+
+test('Run feedback keeps restart available during computation and rejects the old reply', async t => {
+  const page = await studio(t)
+  // Hold real binary replies after the Python status messages, without relying on CPU speed.
+  await page.evaluate(() => {
+    const Native = window.WebSocket
+    window.held = []
+    window.WebSocket = class extends Native {
+      constructor(...args) {
+        super(...args)
+        this.addEventListener('message', event => {
+          if (!window.holdFrames || !(event.data instanceof ArrayBuffer)) return
+          event.stopImmediatePropagation()
+          window.held.push(() => this.dispatchEvent(new MessageEvent('message', { data: event.data })))
+        })
+      }
+    }
+  })
+  await setRange(page.locator('[name=epochs]'), 4)
+  await finished(page)
+  await page.evaluate(() => { window.holdFrames = true })
+  await page.locator('[name=learning_rate]').press('ArrowRight')
+  await page.waitForFunction(() => window.held.length === 1)
+  const feedback = page.locator('.run-feedback')
+  const restart = button(page, 'Restart from step 0')
+  const cancel = button(page.locator('.controls'), 'Cancel run')
+  assert.match(await feedback.innerText(), /Computing[\s\S]*previous result from step 4/)
+  assert.ok(await cancel.isEnabled())
+  assert.ok(await restart.isEnabled())
+  assert.ok(await button(page, 'Play').isDisabled())
+  await restart.click()
+  await page.waitForFunction(() => window.held.length === 2)
+  assert.match(await feedback.innerText(), /Restarting[\s\S]*pause at step 0/)
+  assert.equal(await page.locator('.playback-caption output').innerText(), 'No steps yet')
+  assert.equal(await page.locator('.metrics dd').count(), 0)
+  assert.ok(await restart.isDisabled())
+  assert.ok(await cancel.isEnabled())
+  assert.ok(await page.locator('[name=epochs]').isDisabled())
+  await page.evaluate(() => { window.holdFrames = false; window.held[1]() })
+  await page.locator('.work-status').getByText('Paused · Step 0', { exact: true }).waitFor()
+  await page.evaluate(() => window.held[0]())
+  assert.equal(await metric(page, 'Slope w'), '0.00000')
+  assert.equal(await page.locator('.playback-caption output').innerText(), 'Step 0 / 0')
+  assert.equal(await page.locator('.scene-stage').getAttribute('aria-busy'), 'false')
+  assert.ok(await button(page, 'Play').isEnabled())
+  assert.ok(await button(page, 'Step forward').isEnabled())
+  await cancel.click()
+  await page.locator('.work-status').getByText('Canceled', { exact: true }).waitFor()
+  assert.ok(await button(page, 'Run model').isEnabled())
 })
 
 test('LeNet-5 runs the local digit and reports each measured layer shape', async t => {
@@ -1800,8 +1920,13 @@ test('K-Means edits restart from the drawn dataset with the selected K and seed'
   assert.equal(await page.locator('.kmeans-center').count(), 3)
   await seed.fill('4294967296')
   assert.equal(await seed.evaluate(input => input.validity.valid), false)
+  assert.match(await page.getByRole('alert').innerText(), /0 to 4,294,967,295/)
+  assert.equal(await page.locator('.work-status').innerText(), 'Check input')
+  assert.ok(await button(page, 'Run model').isDisabled())
+  assert.ok(await button(page, 'Restart from step 0').isDisabled())
   await seed.press('Tab')
   assert.equal(await seed.inputValue(), '4294967295')
+  assert.ok(await button(page, 'Run model').isEnabled())
 
   // Draw at the midpoint between dataset points (3, 0) and (9, 0) in client coordinates.
   const position = await page.locator('.kmeans-point').evaluateAll(points => {
@@ -1878,11 +2003,14 @@ test('a K-Means brush stroke stops at exactly 5,000 points', async t => {
   await page.mouse.up()
   await page.getByText('The dataset has reached the 5,000-point limit.').waitFor()
   assert.equal(await brush.isDisabled(), true)
+  assert.match(await page.locator('.kmeans-plot figcaption').innerText(), /Drawing is off.*change K or the seed/)
   await finished(page)
   assert.equal(await page.locator('.kmeans-point').count(), 5000)
 })
 
 async function attentionBeamWidths(figure, keys) {
+  // A canvas crossing the viewport edge by half a pixel can include a bright row of page background.
+  await figure.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
   // Each tube arrives horizontally at its key. Sample its visible width just before the endpoint.
   const pixels = await canvasPixels(figure.getByRole('img'))
   const widths = await pixels.evaluate(({ data, width, height }, count) => Array.from({ length: count }, (_, k) => {

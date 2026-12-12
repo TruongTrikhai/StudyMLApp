@@ -72,8 +72,8 @@ export function ClusterPlot({ points, labels, centers, step, duration = 0 }: Pro
       })}
       </PointBrush>
     </svg>
-    <figcaption>{points.length < POINT_LIMIT
+    <figcaption role="status">{points.length < POINT_LIMIT
       ? 'Click to add a point or drag to draw several. To use the keyboard, tab to the plot, move with the arrow keys, and press Enter to add a point.'
-      : 'The dataset has reached the 5,000-point limit.'}</figcaption>
+      : <><strong>The dataset has reached the {POINT_LIMIT.toLocaleString('en-US')}-point limit.</strong> Drawing is off. You can still change K or the seed, or choose another dataset.</>}</figcaption>
   </figure>
 }

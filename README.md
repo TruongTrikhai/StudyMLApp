@@ -124,6 +124,19 @@ In **Linear / Logistic Regression**, select **Pause** to hold the scene. Use **S
 
 To test the cache limit, choose **Linear Regression · 1,200 points**, set **Training steps** to 70, and click **Run model** when enabled. After step 70 you can revisit steps 7–70. The striped area and its tooltip mark steps 0–6 as locked. Python keeps the latest 64 heavy steps and returns the original data on rewind. The browser replays up to 500 lightweight steps locally. [Check both cache limits](#verify-the-playback-cache-limits)
 
+### Run feedback and input limits
+
+The status in **Controls** follows the active run. When a new result is pending, the previous plot stays dimmed and the status identifies the step still on screen.
+
+| What you see | What you can do |
+| --- | --- |
+| **Dataset limit** | Choose another preset if the dataset exceeds its limit. The Studio checks before opening a session. At exactly 5,000 K-Means points, drawing stops and the existing points remain usable. You can still change K and the seed. |
+| **Check input** | Enter a whole K-Means seed from 0 to 4,294,967,295. Leaving the field restores the last valid seed. Run and restart are disabled while the seed is invalid. |
+| **Updating** or **Awaiting release** | Pause briefly on a live slider to apply the latest value. Release an SVM slider or its arrow key to submit the change. |
+| **Final step only** | An update to an existing regression session can return just the final step. Select **Run model** to record the full history. |
+| **Computing** or **Restarting** | Cancel a pending run, or use **Restart from step 0** on a model with playback. Restart clears the previous plot and timeline and ignores late replies. You can cancel while the new session opens. |
+| **Paused · Step 0** | Use **Play** to resume or **Step forward** to advance once. |
+
 ## Development and testing
 
 Run these commands from the repository root. If using Corepack, replace `pnpm` with `corepack pnpm`.
@@ -142,6 +155,8 @@ pnpm --filter studio-frontend test:e2e
 ```
 
 To check the Core catalog on its own, run `pnpm --filter studio-frontend test:catalog`. It opens all 19 presets across eight entries, checks input limits and metadata, and inspects **Intuition**, **Math**, and **Pseudocode** for each preset. It also exercises model sliders to verify when changes trigger a run.
+
+With Studio running, use `pnpm --filter studio-frontend test:feedback` to check input limits, rapid slider changes, and restarting during computation. The restart check delays real WebSocket replies and delivers the old result after the new step 0.
 
 The browser tests exercise both regression modes and SVM kernels, switch from an active RBF computation to regression, seek to the cache boundary, and check the scene and pseudocode after a restart from step 0.
 With the Studio running, use `pnpm --filter studio-frontend test:lenet` to run the LeNet browser checks. The replay test compares the cached frame byte for byte with the seven’s original frame, checks all 25 cells of the displayed pool2 channel, and verifies that leaving the plugin releases its heatmap textures.
@@ -315,7 +330,11 @@ Orbit controls now detach their keyboard listeners even if the canvas has alread
 
 ### Core MVP acceptance
 
-On Windows 11 x64, all 66 backend tests, 20 frontend unit tests, and 39 Chromium tests passed. The production build succeeded. The checks covered all 19 presets, 10 numerical comparisons, tensor alignment, cancellation during a run, and playback at the cache boundary. After `Ctrl+C`, the launcher and its child processes exited and both local ports accepted new listeners.
+On Windows 11 x64, all 67 backend tests, 21 frontend unit tests, and 44 Chromium tests passed. The production build succeeded. Vite reported one size warning for the minified Three.js module (515.48 kB).
+
+The run covered all 19 presets and 10 numerical comparisons across the eight Core entries. It also checked tensor alignment, Transformer attention beams, PCA scene reuse, K-Means input limits, rapid slider changes, and restarting while a result was in flight. All 12 rounds of switching between SVM, LeNet-5, and Transformer released the tracked textures and sockets. Two regression playback cycles restored all 132 requested snapshots byte for byte.
+
+Launching Studio a second time reused the running instance. In two interactive PowerShell runs, pressing `Ctrl+C` stopped both services and freed ports 5173 and 8000, including after all ten numerical checks. Stopping a background launcher abruptly left a Python worker holding port 8000 in one run. Use `Ctrl+C` in the launcher terminal before closing it.
 
 To repeat the full check, run the [development and testing commands](#development-and-testing), including `test:e2e` with Studio running. The walkthrough below pairs a scene interaction with a lesson or numerical result for each of the eight catalog entries.
 

@@ -7,15 +7,24 @@ import { PlaybackControls } from './PlaybackControls'
 import { LessonPanel } from './core/lesson/LessonPanel'
 import type { SceneTarget } from './core/lesson/targets'
 import { plugins } from './registry'
-import type { AlgorithmPlugin, Frame, LessonProps, Metric, Preset, SceneAdapter, SceneProps, SceneProvider } from './registry'
+import type { AlgorithmPlugin, Frame, LessonProps, Metric, ModelControls, Preset, SceneAdapter, SceneProps, SceneProvider } from './registry'
 
 type Assets = { Lesson: ComponentType<LessonProps>; presets: Preset[] } & (
   | { mount: SceneAdapter; Scene?: never; Provider?: never; Controls?: never }
-  | { Scene: ComponentType<SceneProps>; Provider?: SceneProvider; Controls?: ComponentType; mount?: never }
+  | { Scene: ComponentType<SceneProps>; Provider?: SceneProvider; Controls?: ModelControls; mount?: never }
 )
 const states = {
   idle: 'Ready', updating: 'Updating', connecting: 'Connecting', computing: 'Computing', streaming: 'Receiving steps',
-  cancelling: 'Canceling', cancelled: 'Canceled', done: 'Complete', error: 'Error',
+  restarting: 'Restarting', cancelling: 'Canceling', cancelled: 'Canceled', done: 'Complete', error: 'Error',
+}
+
+function datasetIssue(plugin: AlgorithmPlugin, preset: Preset) {
+  const count = preset.dataset.length
+  const limit = preset.maxDatasetPoints ?? plugin.maxDatasetPoints
+  if (!count) return 'This dataset is empty.'
+  if (limit !== undefined && count > limit) {
+    return `This dataset has ${count.toLocaleString('en-US')} points. The limit is ${limit.toLocaleString('en-US')}.`
+  }
 }
 
 function Workbench({ plugin, assets, preset: initialPreset }: { plugin: AlgorithmPlugin; assets: Assets; preset: Preset }) {
@@ -33,10 +42,10 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
   const [values, setValues] = useState<Record<string, number>>(() =>
     Object.fromEntries(controls.map(p => [p.key, p.initial])))
   const draft = useRef(values)
-  const pending = useRef(false)
+  const [pending, setPending] = useState(false)
+  const [valid, setValid] = useState(true)
   const live = plugin.sliderInteractionMode === 'live-debounced'
   const limit = preset.maxDatasetPoints ?? plugin.maxDatasetPoints
-  const allowed = preset.dataset.length > 0 && (!limit || preset.dataset.length <= limit)
   const [state, setState] = useState<RunState>('idle')
   const [displayed, setDisplayed] = useState<{ frame: Frame; finalEpoch: boolean } | null>(null)
   const step = displayed?.frame.stepId ?? null
@@ -45,8 +54,37 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
   const [metrics, setMetrics] = useState<Metric[]>([])
   const [visibleTargets, setVisibleTargets] = useState<SceneTarget[]>()
   const [error, setError] = useState('')
-  const busy = ['connecting', 'computing', 'streaming', 'updating', 'cancelling'].includes(state)
-  const waitingForFrame = busy && (!live || step === null)
+  const locked = state === 'cancelling' || state === 'restarting'
+  const waitingForFrame = locked || state === 'connecting' || state === 'computing' || state === 'updating'
+  const busy = waitingForFrame || state === 'streaming'
+  const canRestart = valid && !locked && state !== 'idle'
+  const replaying = state === 'done' && history.playing
+  const paused = history.cursor !== null && !history.playing &&
+    (state === 'streaming' || (state === 'done' && history.cursor !== history.latest))
+  const preview = playbackEnabled && state === 'done' && history.first === history.latest && (history.first ?? 0) > 0
+  const checkInput = !valid && !busy && !replaying
+  const previous = step !== null && (pending || waitingForFrame || checkInput)
+
+  function statusLabel() {
+    if (checkInput) return 'Check input'
+    if (pending) return 'Awaiting release'
+    if (paused) return 'Paused'
+    if (replaying) return 'Replaying'
+    return states[state]
+  }
+
+  function actionHint() {
+    if (state === 'cancelling') return 'Waiting for the current run to stop.'
+    if (state === 'restarting') return 'The new run will pause at step 0.'
+    if (pending) return 'Release the slider to apply the new value.'
+    if (!valid || error) return
+    if (state === 'updating' && live) return 'The latest changes apply after a short pause.'
+    if (waitingForFrame) return playbackEnabled ? 'You can cancel or restart from step 0.' : 'You can cancel this run.'
+    if (paused) return 'Select Play to resume or Step forward to advance once.'
+    if (preview) return 'Final step only. Select Run model to record the full history.'
+    if (state === 'cancelled') return 'Select Run model to start again.'
+  }
+  const hint = actionHint()
 
   function applyFrame(adapter: ReturnType<SceneAdapter>, frame: Frame) {
     setMetrics(adapter.apply(frame))
@@ -80,7 +118,7 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
 
   useLayoutEffect(() => {
     session.current = new LiveSession(plugin.id, initialPreset.dataset, (next, message) => {
-      if ((next === 'connecting' || next === 'cancelled') && lastFrame.current) {
+      if ((next === 'connecting' || next === 'restarting' || next === 'cancelled' || next === 'error') && lastFrame.current) {
         lastFrame.current = null
         selectedTarget.current = null
         setTarget(null)
@@ -104,6 +142,9 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
   }, [initialPreset, plugin, playbackEnabled])
 
   function editPreset(next: Preset) {
+    if (locked) return
+    const issue = datasetIssue(plugin, next)
+    if (issue) { setError(issue); return }
     lastFrame.current = null
     setDisplayed(null)
     setPreset(next)
@@ -112,8 +153,8 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
 
   function start(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!allowed) return
-    pending.current = false
+    if (!valid || busy || pending) return
+    setPending(false)
     session.current?.start({ ...preset.params, ...draft.current })
   }
 
@@ -121,13 +162,13 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
     const next = { ...draft.current, [key]: value }
     draft.current = next
     setValues(next)
-    if (live && allowed) session.current?.update({ ...preset.params, ...next })
-    else pending.current = true
+    if (live) session.current?.update({ ...preset.params, ...next })
+    else setPending(true)
   }
 
   function applySlider() {
-    if (live || !allowed || !pending.current) return
-    pending.current = false
+    if (live || locked || !pending) return
+    setPending(false)
     session.current?.commit({ ...preset.params, ...draft.current })
   }
   function selectTarget(next: SceneTarget | null) {
@@ -149,22 +190,28 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
           <small>{controls.length || assets.Controls
             ? live ? 'Model sliders update after a brief pause while dragging.' : 'Release a model slider to apply its value.'
             : 'Model parameters are set by this preset.'}</small>
-          {assets.Controls && <assets.Controls />}
+          {assets.Controls && <fieldset className="model-inputs" disabled={locked}>
+            <assets.Controls onValidityChange={setValid} />
+          </fieldset>}
           {controls.map(p => <label key={p.key}>
             <span>{p.label}<output htmlFor={'param-' + p.key}>{values[p.key]}</output></span>
             <input id={'param-' + p.key} name={p.key} type="range" aria-label={p.label}
-              min={p.min} max={p.max} step={p.step} value={values[p.key]} disabled={state === 'cancelling'}
+              min={p.min} max={p.max} step={p.step} value={values[p.key]} disabled={locked}
               onChange={e => changeSlider(p.key, Number(e.target.value))}
-              onPointerUp={applySlider} onKeyUp={applySlider} />
+              onPointerUp={applySlider} onKeyUp={applySlider} onBlur={applySlider} />
           </label>)}
-          <button type="submit" disabled={busy || !allowed}>Run model</button>
-          {busy && <button type="button" onClick={() => session.current?.cancel()} className="secondary"
-            disabled={state === 'cancelling'}>Cancel run</button>}
-          <div className="work-status" role="status">
-            {playbackEnabled && state === 'streaming' && history.cursor !== null && !history.playing
-              ? 'Paused' : states[state]}{step !== null && !['connecting', 'computing', 'updating'].includes(state) && ' · Step ' + step}
+          <div className="run-feedback" role="status" aria-atomic="true"
+            data-pending={pending || waitingForFrame} data-invalid={checkInput || !!error}>
+            <div className="work-status">{statusLabel()}{step !== null && !previous && ' · Step ' + step}</div>
+            {previous && <small>Showing the previous result from step {step}.</small>}
+            {hint && <small>{hint}</small>}
           </div>
           {error && <p role="alert">{error}</p>}
+          <div className="run-actions">
+            <button type="submit" disabled={busy || pending || !valid}>Run model</button>
+            {busy && <button type="button" onClick={() => session.current?.cancel()} className="secondary"
+              disabled={state === 'cancelling'}>Cancel run</button>}
+          </div>
         </form>
       </div>
       <div className="scene-pane">
@@ -173,11 +220,13 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
           {(['2D', '3D'] as const).map(mode => <button key={mode} type="button"
             aria-pressed={view === mode} onClick={() => setView(mode)}>{mode}</button>)}
         </div>}
-        <div className="scene-stage" aria-busy={waitingForFrame}>
+        <div className="scene-stage" aria-busy={waitingForFrame} data-previous={previous}>
           {assets.Scene ? <assets.Scene frame={displayed?.frame ?? null} preset={preset}
             playbackStepMs={plugin.playbackStepMs && plugin.playbackStepMs / history.speed} /> :
             <canvas key={view + sceneRun} ref={canvas} role="img" aria-label="Algorithm data plot" />}
-          {waitingForFrame && <span className="computing-badge">{state === 'cancelling' ? 'Canceling…' : 'Computing…'}</span>}
+          {(waitingForFrame || pending) && <span className="computing-badge">
+            {pending ? 'Release to apply' : state === 'updating' && !live ? 'Computing…' : states[state] + '…'}
+          </span>}
         </div>
         {sceneError && <p role="alert">{sceneError}</p>}
         <div className="scene-legend">{preset.legend?.map(item => <span key={item.mark}>
@@ -186,14 +235,14 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
           <dt>{metric.label}</dt><dd>{metric.value}</dd></div>)}</dl>
         {playbackEnabled && <PlaybackControls state={history} getPlayer={() => session.current?.playback}
           label={initialPreset.playback ? initialPreset.playback.label : undefined}
-          disabled={!allowed || ['connecting', 'computing', 'updating', 'cancelling', 'error'].includes(state)}
-          reset={allowed && state !== 'idle' && state !== 'cancelling'
+          disabled={waitingForFrame || state === 'error'}
+          reset={canRestart
             ? () => session.current?.start({ ...preset.params, ...draft.current }, false) : undefined} />}
       </div>
     </div>
   )
   return assets.Provider
-    ? <assets.Provider frame={displayed?.frame ?? null} preset={preset} onEditPreset={editPreset}>{content}</assets.Provider>
+    ? <assets.Provider frame={displayed?.frame ?? null} preset={preset} onEditPreset={locked ? undefined : editPreset}>{content}</assets.Provider>
     : content
 }
 
@@ -214,6 +263,7 @@ function PluginPage({ plugin }: { plugin: AlgorithmPlugin }) {
       .catch(e => { if (current) setError(String(e)) })
     return () => { current = false }
   }, [plugin])
+  const issue = assets && datasetIssue(plugin, assets.presets[index])
   return <section className="plugin-page" aria-label={plugin.name}>
     <div className="plugin-title">
       <h2>{plugin.name}</h2>
@@ -228,7 +278,10 @@ function PluginPage({ plugin }: { plugin: AlgorithmPlugin }) {
       {assets.presets.length > 1 && <label className="mode-select">Mode / dataset <select value={index} onChange={e => setIndex(Number(e.target.value))}>
         {assets.presets.map((item, i) => <option key={i} value={i}>{item.name}</option>)}
       </select></label>}
-      <Workbench key={index} plugin={plugin} assets={assets} preset={assets.presets[index]} />
+      {issue ? <div className="controls">
+        <p role="alert">{issue} Choose another {assets.presets.length > 1 ? 'dataset' : 'algorithm'} to continue.</p>
+        <button type="button" disabled>Run model</button>
+      </div> : <Workbench key={index} plugin={plugin} assets={assets} preset={assets.presets[index]} />}
     </>}
   </section>
 }

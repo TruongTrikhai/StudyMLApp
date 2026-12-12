@@ -4,7 +4,7 @@ import type { Frame } from '../../registry'
 import { Playback } from '../playback/playback'
 import type { PlaybackState } from '../playback/playback'
 
-export type RunState = 'idle' | 'connecting' | 'computing' | 'streaming' | 'updating' |
+export type RunState = 'idle' | 'connecting' | 'restarting' | 'computing' | 'streaming' | 'updating' |
   'cancelling' | 'cancelled' | 'done' | 'error'
 export type Params = Record<string, number | string>
 
@@ -61,7 +61,7 @@ export class LiveSession {
     const socket = new WebSocket('ws://127.0.0.1:8000/ws', 'mlviz.v2')
     this.socket = socket
     socket.binaryType = 'arraybuffer'
-    this.onState('connecting')
+    this.onState(autoplay ? 'connecting' : 'restarting')
     socket.onopen = () => {
       if (this.socket !== socket) return
       clearTimeout(this.timer)
@@ -82,6 +82,8 @@ export class LiveSession {
             this.playback?.snapshot(frame.stepId, frame)
             return
           }
+          // A streaming status can arrive well before the first usable frame.
+          if (this.lastStep < 0) this.onState('streaming')
           this.lastStep = frame.stepId
           if (this.playback) this.playback.append(frame, event.data.byteLength > this.lightBytes)
           else this.onFrame(frame, this.params)
@@ -104,11 +106,10 @@ export class LiveSession {
             this.accepted = this.revision
             this.lastStep = -1
             this.lightBytes = status.light_frame_bytes
-            this.onState('computing')
+            if (autoplay || this.revision > 0) this.onState('computing')
             break
           case 'streaming':
             this.playback?.window(status.cache_window)
-            this.onState('streaming')
             break
           case 'done':
             if (this.lastStep < 0) throw new Error('The session ended before any data arrived.')

@@ -8,8 +8,8 @@ type Position = [number, number]
 type Stroke = { pointer: number; positions: Position[]; last?: Position }
 
 export function PointBrush({ plane, children }: { plane: ReturnType<typeof fitPointPlane>; children: ReactNode }) {
-  const { preset, addPoints } = useKMeans()
-  const space = POINT_LIMIT - preset.dataset.length
+  const { preset, addPoints, edit } = useKMeans()
+  const space = edit ? Math.max(0, POINT_LIMIT - preset.dataset.length) : 0
   const stroke = useRef<Stroke | null>(null)
   const [preview, setPreview] = useState<Position[]>([])
   const [cursor, setCursor] = useState<Position | null>(null)
