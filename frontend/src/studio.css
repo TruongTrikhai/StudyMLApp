@@ -74,7 +74,9 @@ a { color: #26574c; text-underline-offset: 3px; }
 .studio-heading select, .controls input { font: inherit; color: #173e39; background: white; border: 1px solid #a7bab0; border-radius: 6px; padding: 8px 10px; }
 .plugin-title { padding: 16px 22px; background: #e8f0eb; }
 .plugin-title h2 { padding: 0; margin-right: auto; }
-.plugin-title span { color: #385b4f; font-size: .78rem; font-family: monospace; }
+.plugin-title dl { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; }
+.plugin-title dt { color: #385b4f; font-size: .76rem; }
+.plugin-title dd { margin: 2px 0 0; font: .86rem monospace; }
 .workbench { display: grid; grid-template-columns: minmax(245px, 35%) minmax(0, 1fr); }
 .lesson-sidebar { min-width: 0; border-right: 1px solid #d2ddd6; }
 .controls { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; }

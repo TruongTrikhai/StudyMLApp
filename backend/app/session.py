@@ -9,6 +9,7 @@ from typing import Annotated, Literal
 
 from fastapi import WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, FiniteFloat, TypeAdapter, model_validator
+from starlette.concurrency import run_in_threadpool
 
 from .protocol import DType, Tensor, pack_frame
 from .runners import load_runner
@@ -166,12 +167,13 @@ class SessionManager:
         try:
             if not self.use_tensors:
                 raise ValueError("This plugin requires the mlviz.v2 WebSocket protocol.")
-            runner_type = await asyncio.to_thread(load_runner, command.algo_id)
+            # Reuse the most recently idle worker so numerical libraries can reuse per-thread allocations.
+            runner_type = await run_in_threadpool(load_runner, command.algo_id)
             runner = runner_type(self.stop, seed=command.seed)
             frames = runner.frame_steps(command.session_id, command.dataset, command.params, final_only=revision > 0)
             try:
                 while not self.stop.is_set():
-                    item = await asyncio.to_thread(next, frames, None)
+                    item = await run_in_threadpool(next, frames, None)
                     if item is None or self.stop.is_set():
                         break
                     step, frame = item

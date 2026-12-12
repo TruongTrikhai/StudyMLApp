@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useKMeans } from './KMeansContext'
-import { POINT_LIMIT } from './index'
 
 export function Controls() {
   const { preset, edit } = useKMeans()
@@ -23,6 +22,5 @@ export function Controls() {
         }} onBlur={e => { if (!e.currentTarget.validity.valid) setSeedText(String(preset.seed)) }} />
     </label>
     {!validSeed && <small role="status">The seed must be an integer between 0 and 4,294,967,295.</small>}
-    <small className="kmeans-count">{n.toLocaleString('en-US')} / {POINT_LIMIT.toLocaleString('en-US')} points</small>
   </>
 }

@@ -143,8 +143,13 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
         <form onSubmit={start} className="controls">
           <h3>Controls</h3>
           <p className="preset-name">{preset.name}</p>
+          {limit !== undefined
+            ? <small className="dataset-size">{preset.dataset.length.toLocaleString('en-US')} / {limit.toLocaleString('en-US')} points</small>
+            : preset.inputDescription && <small className="dataset-size">{preset.inputDescription}</small>}
+          <small>{controls.length || assets.Controls
+            ? live ? 'Model sliders update after a brief pause while dragging.' : 'Release a model slider to apply its value.'
+            : 'Model parameters are set by this preset.'}</small>
           {assets.Controls && <assets.Controls />}
-          {!live && limit && <small>{preset.dataset.length} / {limit.toLocaleString('en-US')} points</small>}
           {controls.map(p => <label key={p.key}>
             <span>{p.label}<output htmlFor={'param-' + p.key}>{values[p.key]}</output></span>
             <input id={'param-' + p.key} name={p.key} type="range" aria-label={p.label}
@@ -212,7 +217,10 @@ function PluginPage({ plugin }: { plugin: AlgorithmPlugin }) {
   return <section className="plugin-page" aria-label={plugin.name}>
     <div className="plugin-title">
       <h2>{plugin.name}</h2>
-      <span>{plugin.computeBackend}</span><span title={plugin.fidelityNote}>{plugin.architectureFidelity}</span>
+      <dl>
+        <div><dt>Compute backend</dt><dd>{plugin.computeBackend}</dd></div>
+        <div><dt>Architecture fidelity</dt><dd title={plugin.fidelityNote}>{plugin.architectureFidelity}</dd></div>
+      </dl>
     </div>
     {error && <p role="alert">{error}</p>}
     {!assets && !error && <p role="status">Loading plugin…</p>}

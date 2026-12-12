@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  three@0.180.0:
+    hash: ab182e86ef7bb68ef30313280ed5e70fdd0375dc881edbfca75a7f3209fff2c6
+    path: patches/three@0.180.0.patch
+
 importers:
 
   .: {}
@@ -27,7 +32,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       three:
         specifier: 0.180.0
-        version: 0.180.0
+        version: 0.180.0(patch_hash=ab182e86ef7bb68ef30313280ed5e70fdd0375dc881edbfca75a7f3209fff2c6)
     devDependencies:
       '@mdx-js/rollup':
         specifier: ^3.1.1
@@ -2590,7 +2595,7 @@ snapshots:
     dependencies:
       inline-style-parser: 0.2.9
 
-  three@0.180.0: {}
+  three@0.180.0(patch_hash=ab182e86ef7bb68ef30313280ed5e70fdd0375dc881edbfca75a7f3209fff2c6): {}
 
   tinyglobby@0.2.17:
     dependencies:

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { axisLabel } from '../../core/scene/axisLabel'
+import { axisLabel, disposeAxisLabel } from '../../core/scene/axisLabel'
 import type { PcaSpace } from './space'
 import type { Phase } from './PcaContext'
 
@@ -200,7 +200,7 @@ export default function ProjectionPlot({ space, index, progress, phase, onPick }
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', cancelPick)
       scene.traverse(object => {
-        if (object instanceof THREE.Sprite) { object.material.map?.dispose(); object.material.dispose() }
+        if (object instanceof THREE.Sprite) disposeAxisLabel(object)
         if (object instanceof THREE.InstancedMesh) object.dispose()
         if (object instanceof THREE.Mesh || object instanceof THREE.Line) {
           object.geometry.dispose()

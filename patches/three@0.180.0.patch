@@ -1,0 +1,63 @@
+diff --git a/examples/jsm/controls/OrbitControls.js b/examples/jsm/controls/OrbitControls.js
+index eea26706dae735dade19367026185f6e68f5cf55..95bb47690669e0206d2c162fc5fcd39bd30c15c1 100644
+--- a/examples/jsm/controls/OrbitControls.js
++++ b/examples/jsm/controls/OrbitControls.js
+@@ -431,6 +431,7 @@ class OrbitControls extends Controls {
+ 		this._pointerPositions = {};
+ 
+ 		this._controlActive = false;
++		this._eventRoot = null;
+ 
+ 		// event listeners
+ 
+@@ -472,8 +473,8 @@ class OrbitControls extends Controls {
+ 		this.domElement.addEventListener( 'contextmenu', this._onContextMenu );
+ 		this.domElement.addEventListener( 'wheel', this._onMouseWheel, { passive: false } );
+ 
+-		const document = this.domElement.getRootNode(); // offscreen canvas compatibility
+-		document.addEventListener( 'keydown', this._interceptControlDown, { passive: true, capture: true } );
++		this._eventRoot = this.domElement.getRootNode();
++		this._eventRoot.addEventListener( 'keydown', this._interceptControlDown, { passive: true, capture: true } );
+ 
+ 		this.domElement.style.touchAction = 'none'; // disable touch scroll
+ 
+@@ -491,8 +492,15 @@ class OrbitControls extends Controls {
+ 
+ 		this.stopListenToKeyEvents();
+ 
+-		const document = this.domElement.getRootNode(); // offscreen canvas compatibility
+-		document.removeEventListener( 'keydown', this._interceptControlDown, { capture: true } );
++		// The canvas can already be detached when a view disposes its controls.
++		if ( this._eventRoot !== null ) {
++
++			this._eventRoot.removeEventListener( 'keydown', this._interceptControlDown, true );
++			this._eventRoot.removeEventListener( 'keyup', this._interceptControlUp, true );
++			this._eventRoot = null;
++			this._controlActive = false;
++
++		}
+ 
+ 		this.domElement.style.touchAction = 'auto';
+ 
+@@ -1835,9 +1843,7 @@ function interceptControlDown( event ) {
+ 
+ 		this._controlActive = true;
+ 
+-		const document = this.domElement.getRootNode(); // offscreen canvas compatibility
+-
+-		document.addEventListener( 'keyup', this._interceptControlUp, { passive: true, capture: true } );
++		this._eventRoot.addEventListener( 'keyup', this._interceptControlUp, { passive: true, capture: true } );
+ 
+ 	}
+ 
+@@ -1849,9 +1855,7 @@ function interceptControlUp( event ) {
+ 
+ 		this._controlActive = false;
+ 
+-		const document = this.domElement.getRootNode(); // offscreen canvas compatibility
+-
+-		document.removeEventListener( 'keyup', this._interceptControlUp, { passive: true, capture: true } );
++		this._eventRoot.removeEventListener( 'keyup', this._interceptControlUp, { capture: true } );
+ 
+ 	}
+ 

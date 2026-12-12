@@ -51,6 +51,8 @@ On Intel Macs, setup selects PyTorch 2.2.2 and NumPy 1.26. On Apple Silicon, the
 
 Choose an algorithm from the catalog, select a mode, and click **Run model**.
 
+Each algorithm's header lists its compute backend and architecture fidelity. **Controls** shows the current point count and limit, or the accepted image or sequence size. For example, the SVM limit changes from 5,000 points with the linear kernel to 3,000 with RBF. Regression, CART, and K-Means update after you pause while dragging a model slider. SVM applies the change when you release the slider. PCA, MLP, LeNet-5, and Vanilla Transformer use preset model parameters.
+
 | Mode | What to try |
 | --- | --- |
 | Linear Regression | Run the default 40 steps on seven points from `y = 2x + 1`. Compare the prediction with the reference line as the slope approaches 2, the intercept approaches 1, and MSE approaches zero. |
@@ -139,13 +141,78 @@ pnpm --filter studio-frontend exec playwright install chromium --only-shell
 pnpm --filter studio-frontend test:e2e
 ```
 
+To check the Core catalog on its own, run `pnpm --filter studio-frontend test:catalog`. It opens all 19 presets across eight entries, checks input limits and metadata, and inspects **Intuition**, **Math**, and **Pseudocode** for each preset. It also exercises model sliders to verify when changes trigger a run.
+
 The browser tests exercise both regression modes and SVM kernels, switch from an active RBF computation to regression, seek to the cache boundary, and check the scene and pseudocode after a restart from step 0.
 With the Studio running, use `pnpm --filter studio-frontend test:lenet` to run the LeNet browser checks. The replay test compares the cached frame byte for byte with the seven’s original frame, checks all 25 cells of the displayed pool2 channel, and verifies that leaving the plugin releases its heatmap textures.
 The CART tests check split conditions, leaf labels, and sample counts at every node. After a depth change, they compare region colors at all 12 points with the expected predictions in both views.
 
 The frontend tests use Python-generated tensor packets to check that TypeScript decodes the values correctly. To scaffold an algorithm, run `pnpm new-plugin my-algorithm --engine=spatial-manifold`. The CLI creates metadata, an MDX lesson, a scene adapter, a sample dataset, and a Python runner. The registry discovers the plugin automatically.
 
-### Acceptance tests for the five Engine 1 entries
+### Clean install and restart on Windows
+
+Tested on Windows 11 x64 (build 26300) with PowerShell 5.1, Node.js 24.14.1, pnpm 10.32.1, uv 0.13.12, and Python 3.12.10. The test used a fresh source directory with access to the machine's package caches. `node --run setup` created the JavaScript dependencies and `backend/.venv` from the two lockfiles. Both lockfile hashes stayed the same.
+
+To repeat the check, start with ports 5173 and 8000 free. Launch Studio with the PowerShell command above and run `pnpm --filter studio-frontend test:accuracy` in a second terminal with Chromium installed. Press `Ctrl+C` in the launcher terminal, wait for it to exit, then repeat the launch, test, and shutdown.
+
+Both runs passed all 10 numerical checks across the eight Core entries and three engines. The health endpoint responded directly on port 8000 and through the frontend on port 5173. After each shutdown, the launcher and all its child processes had exited. The test then opened exclusive listening sockets on both loopback ports.
+
+### Numerical checks for the eight Core entries
+
+With the Studio running and Chromium installed, run the reference presets from the repository root.
+
+```shell
+pnpm --filter studio-frontend test:accuracy
+```
+
+The command prints the expected value, observed value, absolute error, and tolerance for each measurement. The table records one local Chromium run. Errors are calculated before rounding. A tolerance of zero requires an exact match.
+
+| Preset and measurement | Expected | Observed | Absolute error | Tolerance |
+| --- | ---: | ---: | ---: | ---: |
+| Linear regression · slope on seven points from `y = 2x + 1`, step 40 | 2 | 2 | 0 | 2e-6 |
+| Logistic regression · correct out of 10, step 40, threshold 0.5 | 10 | 10 | 0 | 0 |
+| Linear SVM · correct out of 36 on two moons, C = 2 | 32 | 32 | 0 | 0 |
+| RBF SVM · same points, C = 2 and γ = 1 | 36 | 36 | 0 | 0 |
+| CART · class at (3, 2), 12 points, depth 2 | 2 | 2 | 0 | 0 |
+| K-Means · sum of squared distances, K = 2, seed 35, iteration 2 | 22 | 22 | 0 | 0 |
+| PCA · fraction of variance retained by PC1 and PC2, *Spread in three directions* | 0.8 | 0.800000011921 | 1.19e-8 | 1e-7 |
+| MLP · mean binary cross-entropy on 16 XOR points, seed 28, epoch 80 | 0.012663420166 | 0.012663435191 | 1.50e-8 | 1e-6 |
+| LeNet-5 · digit 7, seed 31, conv2 channel 3 at row 5, column 5 before ReLU | 0.369064187972 | 0.369064182043 | 5.93e-9 | 2e-6 |
+| Vanilla Transformer · final decoder logit for `red`, seed 36 | 0.643113970757 | 0.643113970757 | 0 | 1e-5 |
+
+The classification counts use the preset training labels. Separate scikit-learn fits reproduce both SVM counts and the CART prediction. The final K-Means centers are (1, 0) and (11, 0). The squared distances to them sum to 22. For PCA, the reference fractions are 0.512 and 0.288.
+
+For MLP, the check recomputes the loss from the 16 output logits and their labels. For LeNet-5, it sums 150 input–weight products and the bias, then compares the result with PyTorch’s float32 convolution. The Transformer logit comes from the saved CPU reference. [XOR fixture](./tests/fixtures/mlp-xor.json) · [Digit 7](./tests/fixtures/lenet-seven.pgm) · [Transformer reference](./tests/fixtures/transformer-reference.json)
+
+### Check session cancellation and memory
+
+Start the Studio, then run these checks from the repository root. The browser check needs the Chromium installation used by the other acceptance tests.
+
+```shell
+pnpm --filter studio-frontend test:resources
+uv run --directory backend --locked python -m unittest discover -s tests -p test_session_resources.py
+```
+
+Each browser cycle leaves the 3D RBF SVM while it is refitting, leaves LeNet-5 after the first digit, and leaves the Transformer after the first decoder prefix. The test delivers a frame from the previous session before the new session's first frame. It checks the new result and verifies that the old sockets, keyboard listeners, textures, frame buffers, and WebGL contexts are released. It also covers switching views while holding Ctrl.
+
+The backend check alternates an explicit cancellation and a disconnect while a worker is waiting for its first frame to be acknowledged. It checks the worker, cached frames, and PyTorch model hooks, and prints the process working set and available accelerator memory counters after each cycle.
+
+| Windows measurement | Result |
+| --- | --- |
+| Production build, 24 cycles in Chromium with SwiftShader | All 72 sessions closed. The next session ignored all 71 delayed frames. After each cycle, the browser retained zero frame buffers, WebGL contexts, textures, or orbit-control keyboard listeners from the closed views. |
+| Memory during the same 24 browser cycles | After garbage collection, the JavaScript heap measured 6.12 MiB at cycle 1 and 8.20 MiB at cycle 24. Buffer backing storage stayed at 0.99 MiB. At cycle 24, the backend working set measured 1,098 MiB before the worker change and 1,028 MiB on the repeat run. |
+| Backend, 12 cycles on CUDA | Each cycle cached 87,504 bytes across the three sessions and released them all. After cleanup, PyTorch reported 9.125 MiB allocated and 22 MiB reserved in every cycle. |
+| Backend process, 144 cycles over real WebSockets | The working set was 1,033 MiB at cycle 12, 1,042 MiB at cycle 96, and 1,041 MiB at cycle 144. The process had 72 threads at each sample from cycle 84 through 144. |
+
+Orbit controls now detach their keyboard listeners even if the canvas has already left the document. Each 3D axis label owns and disposes its sprite geometry so a shared geometry cannot keep an old renderer alive. The backend reuses recently idle workers for model computations to limit per-thread allocations. The CUDA figures cover the PyTorch allocator. The browser check counts WebGL resources under software rendering.
+
+### Core MVP acceptance
+
+On Windows 11 x64, all 66 backend tests, 20 frontend unit tests, and 39 Chromium tests passed. The production build succeeded. The checks covered all 19 presets, 10 numerical comparisons, tensor alignment, cancellation during a run, and playback at the cache boundary. After `Ctrl+C`, the launcher and its child processes exited and both local ports accepted new listeners.
+
+To repeat the full check, run the [development and testing commands](#development-and-testing), including `test:e2e` with Studio running. The walkthrough below pairs a scene interaction with a lesson or numerical result for each of the eight catalog entries.
+
+#### Acceptance tests for the five Engine 1 entries
 
 With the Studio running and Chromium installed, run the Engine 1 acceptance suite from the repository root.
 
@@ -164,6 +231,14 @@ The test opens a single Studio tab, visits all five catalog entries, and runs bo
 | PCA | Choose the **Spread in three directions** dataset, project point 1 to 100%, and select **Pseudocode → Explained variance ratio**. | The point moves from (−28, −1, −7) to (−18, −6, −17), with zero remaining distance to the plane. PC1 and PC2 retain 51.2% + 28.8% = 80% of the variance. |
 
 A separate PCA test starts a new run and checks that the previous scene, metrics, and highlighted pseudocode have cleared before the new result appears.
+
+#### Engine 2 and Engine 3
+
+| Model | Scene and lesson actions | Expected result |
+| --- | --- | --- |
+| MLP · Engine 2 | Rewind the XOR run to epoch 10. Choose point 7 and switch **Math** from **Hidden · affine** to **Tanh · activation**. | The grid bends and the selected unit changes from about −0.82117 to −0.67571. At epoch 80 the model classifies all 16 points correctly. |
+| LeNet-5 · Engine 2 | Run digit 7. In **Math**, select **conv2**, channel 3, then **pool2**, channel 1. | The outlined center cell reads about 0.36906 before ReLU on the 10 × 10 map. The 5 × 5 pooled map shows about 0.82709 and the lesson identifies the maximum in its 2 × 2 window. |
+| Vanilla Transformer · Engine 3 | With **Decoder self-attention** and query **1 · runs**, open **Math → Softmax** and switch from head 0 to head 1. | The widest beam moves from `runs` to `<bos>`. The highlighted matrix cell and softmax row agree. The two future tokens keep zero weight. |
 
 ### Check a K-Means iteration
 

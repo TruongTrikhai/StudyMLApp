@@ -14,6 +14,7 @@ export interface Preset {
   params?: Record<string, string | number>
   hyperparameters?: Hyperparameter[]
   maxDatasetPoints?: number
+  inputDescription?: string
   legend?: { mark: 'point' | 'line' | 'dashed' | 'class-zero' | 'class-one' | 'support'; label: string }[]
 }
 export type Metric = { label: string; value: string }

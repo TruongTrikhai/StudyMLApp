@@ -23,7 +23,7 @@ import { LayerCode, LayerEquation, LayerLesson, PoolWindow } from './LayerLesson
 
 <LessonSection tab="intuition">
 
-Choose a layer here or in **Layer shapes** to follow the same output in **Feature maps**. To compare inputs, switch **Mode / dataset** between the seven and the zero and run the model again.
+Choose a layer here or in **Layer shapes** to follow the same output in **Feature maps**. {props.preset.params?.input_mode === 'pair' ? 'Run the digit sequence and use Image history to compare the seven and the zero at the same layer.' : 'To compare inputs, switch Mode / dataset between the seven and the zero and run the model again.'}
 
 Compare the expected shapes with a local PyTorch forward pass. The network uses the ReLU and max-pooling variant with seeded, untrained weights. [PyTorch architecture reference](https://docs.pytorch.org/tutorials/beginner/blitz/neural_networks_tutorial.html#define-the-network)
 
@@ -31,7 +31,7 @@ Compare the expected shapes with a local PyTorch forward pass. The network uses 
 
 <LessonSection tab="math">
 
-The preset is a 28 × 28 image with bright strokes on black. Add two black pixels on each side, then normalize each byte with $x=p/127.5-1$. The input shape is $1\times1\times32\times32$ in batch, channel, height, width order.
+Each digit is a 28 × 28 image with bright strokes on black. Add two black pixels on each side, then normalize each byte with $x=p/127.5-1$. The input shape for each forward pass is $1\times1\times32\times32$ in batch, channel, height, width order.
 
 A valid 5 × 5 convolution with stride 1 reduces each side by four. A 2 × 2 max pool with stride 2 halves these even side lengths. ReLU preserves shape. Flattening the second pooled tensor gives $16\cdot5\cdot5=400$ features.
 

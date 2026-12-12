@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
+import { checkSessionResources } from './session-resources.mjs'
 import { decodeFrame } from '../src/core/protocol/protocol.ts'
 
 let browser
@@ -26,6 +27,117 @@ const button = (page, name) => page.getByRole('button', { name, exact: true })
 const activeLine = page => page.locator('.code-lines [aria-current="step"]')
 const finished = page => page.locator('.work-status').filter({ hasText: 'Complete' }).waitFor()
 const metric = (page, label) => page.locator('.metrics > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd').innerText()
+
+test('Session resources after switching between active SVM, LeNet and Transformer runs', async t => {
+  await checkSessionResources(t, await studio(t))
+})
+
+function checkReference(t, label, expected, actual, tolerance = 0) {
+  const error = Math.abs(actual - expected)
+  const measurement = `${label} | expected ${expected} | actual ${actual} | absolute error ${error} | tolerance ${tolerance}`
+  t.diagnostic(measurement)
+  assert.ok(Number.isFinite(error) && error <= tolerance, measurement)
+}
+
+test('Core catalog opens every preset with its input limits, controls and three lessons', async t => {
+  const page = await studio(t)
+  const live = 'Model sliders update after a brief pause while dragging.'
+  const release = 'Release a model slider to apply its value.'
+  const fixed = 'Model parameters are set by this preset.'
+  const digit = 'One 28 × 28 grayscale image, pixel values 0–255.'
+  const tokens = 'Encoder and decoder inputs each accept 1–32 tokens.'
+  const regression = ['Learning rate', 'Training steps']
+  const entries = [
+    { id: 'linear-regression', hint: live, presets: [
+      ['Linear Regression · 7 points on y = 2x + 1', '7 / 5,000 points', /residual/i, regression],
+      ['Logistic Regression · binary classification', '10 / 5,000 points', /threshold/i, [...regression, 'Classification threshold']],
+      ['Linear Regression · 1,200 points', '1,200 / 5,000 points', /residual/i, regression],
+    ] },
+    { id: 'svm', hint: release, presets: [
+      ['Linear SVM · two moons', '36 / 5,000 points', /linear kernel/i, ['Penalty C']],
+      ['RBF SVM · two moons', '36 / 3,000 points', /RBF kernel/i, ['Penalty C', 'Gamma (γ)']],
+    ] },
+    { id: 'cart', hint: live, presets: [
+      ['12 points · 3 classes', '12 / 5,000 points', /root to leaf/i, ['Maximum depth']],
+      ['16 points · Multiple splits', '16 / 5,000 points', /root to leaf/i, ['Maximum depth']],
+      ['6 points · One class', '6 / 5,000 points', /root to leaf/i, ['Maximum depth']],
+    ] },
+    { id: 'k-means', hint: live, presets: [
+      ['2D K-Means dataset', '6 / 5,000 points', /initial centers/i, ['Number of clusters (K)']],
+      ['6 points · Empty cluster C2', '6 / 5,000 points', /initial centers/i, ['Number of clusters (K)']],
+    ] },
+    { id: 'pca', hint: fixed, presets: [
+      ['8 points in 3D · One dominant direction', '8 / 5,000 points', /greatest spread/i],
+      ['8 points in 3D · Spread in three directions', '8 / 5,000 points', /greatest spread/i],
+    ] },
+    { id: 'mlp', hint: fixed, presets: [
+      ['XOR · Record every 10 epochs', '16 / 1,024 points', /opposite signs/i],
+      ['XOR · Record every epoch', '16 / 1,024 points', /opposite signs/i],
+    ] },
+    { id: 'lenet-5', hint: fixed, presets: [
+      ['Digit 7 · local grayscale image', digit, /compare inputs/i],
+      ['Digit 0 · local grayscale image', digit, /compare inputs/i],
+      ['Digit sequence · 7 → 0', 'Two 28 × 28 grayscale images, pixel values 0–255.', /image history/i],
+    ] },
+    { id: 'vanilla-transformer', backend: 'python-tiny', hint: fixed, presets: [
+      ['Reverse three words · red fox runs', tokens, /next token/i],
+      ['Replay decoder prefixes · red fox runs', tokens, /next token/i],
+    ] },
+  ]
+  const catalog = page.getByLabel('Algorithm catalog')
+  const mode = page.getByLabel('Mode / dataset')
+  const form = page.locator('.controls')
+  for (const { id, backend = 'python-live', hint, presets } of entries) {
+    await catalog.selectOption(id)
+    await mode.waitFor()
+    const header = page.locator('.plugin-title')
+    assert.equal(await header.getByText('Compute backend', { exact: true }).locator('+ dd').innerText(), backend, id)
+    assert.equal(await header.getByText('Architecture fidelity', { exact: true }).locator('+ dd').innerText(), 'verified-open', id)
+    assert.deepEqual((await mode.locator('option').allTextContents()).sort(), presets.map(([name]) => name).sort(), id)
+    for (const [name, input, intuition, sliders = []] of presets) {
+      await mode.selectOption({ label: name })
+      await form.getByText(name, { exact: true }).waitFor()
+      assert.equal(await form.locator('.dataset-size').innerText(), input, name)
+      await form.getByText(hint, { exact: true }).waitFor()
+      assert.equal(await form.getByRole('slider').count(), sliders.length, name)
+      for (const label of sliders) assert.ok(await form.getByRole('slider', { name: label, exact: true }).isEnabled(), name)
+      assert.ok(await button(form, 'Run model').isEnabled(), name)
+
+      for (const section of ['Intuition', 'Math', 'Pseudocode']) {
+        await page.getByRole('tab', { name: section, exact: true }).click()
+        const panel = page.getByRole('tabpanel', { name: section, exact: true })
+        if (section === 'Intuition') assert.match(await panel.innerText(), intuition, name)
+        if (section === 'Math') {
+          assert.ok(await panel.locator('.katex').count() > 0, name)
+          assert.equal(await panel.locator('.katex-error').count(), 0, name)
+        }
+        if (section === 'Pseudocode') {
+          const lines = await panel.getByRole('listitem').allInnerTexts()
+          assert.ok(lines.length >= 3 && lines.every(line => line.trim()), name)
+        }
+      }
+    }
+  }
+})
+
+test('Core catalog applies live model sliders while held and SVM sliders on release', async t => {
+  const page = await studio(t)
+  await page.clock.install()
+  for (const [id, label, value] of [
+    ['linear-regression', 'Training steps', 2], ['cart', 'Maximum depth', 1],
+    ['k-means', 'Number of clusters (K)', 3], ['svm', 'Penalty C', 4],
+  ]) {
+    await page.getByLabel('Algorithm catalog').selectOption(id)
+    const slider = page.locator('.controls').getByRole('slider', { name: label, exact: true })
+    await setRange(slider, value)
+    await page.clock.runFor(200)
+    if (id === 'svm') {
+      assert.equal(await page.locator('.work-status').innerText(), 'Ready')
+      await slider.dispatchEvent('pointerup')
+    }
+    await finished(page)
+  }
+})
 
 test('LeNet-5 runs the local digit and reports each measured layer shape', async t => {
   const page = await studio(t)
@@ -106,7 +218,7 @@ test('LeNet-5 decodes six hook tensors from one frame and displays the selected 
   assert.equal(frames.length, 1, 'switching maps uses the same forward pass')
 })
 
-test('LeNet sliding kernel follows the selected cell and reproduces both convolutions', async t => {
+test('Core accuracy · LeNet sliding kernel follows the selected cell and reproduces both convolutions', async t => {
   const page = await studio(t)
   const frames = []
   page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
@@ -152,6 +264,7 @@ test('LeNet sliding kernel follows the selected cell and reproduces both convolu
     assert.ok(Math.abs(box.y - img.y - y * stride * img.height / 32) < 1)
     assert.ok(Math.abs(box.width - size * img.width / 32) < 1)
     assert.ok(Math.abs(box.height - size * img.height / 32) < 1)
+    return { expected: total + bias, actual: reference }
   }
   await figure.getByRole('img', { name: /^conv1 activation/ }).click({ position: { x: 1, y: 1 } })
   assert.equal(await row.inputValue(), '0')
@@ -162,7 +275,8 @@ test('LeNet sliding kernel follows the selected cell and reproduces both convolu
   await check('conv1', 5, 0, 27, 0)
   await layer.selectOption({ label: 'conv2' })
   await channel.selectOption('3')
-  await check('conv2', 3, 5, 5, 0)
+  const center = await check('conv2', 3, 5, 5, 0)
+  checkReference(t, 'LeNet-5 · digit 7, conv2[3,5,5] before ReLU', center.expected, center.actual, 2e-6)
   await kernel.getByRole('combobox', { name: 'Input channel' }).selectOption('5')
   await check('conv2', 3, 5, 5, 5)
   await row.press('End')
@@ -364,7 +478,7 @@ test('LeNet acceptance: rewind the digit pair from the backend cache and release
   assert.equal(await map.count(), 0)
 })
 
-test('Vanilla Transformer runs the saved encoder–decoder example and shows the reference masks and outputs', async t => {
+test('Core accuracy · Vanilla Transformer runs the saved encoder–decoder example and shows the reference masks and outputs', async t => {
   const ref = JSON.parse(readFileSync(new URL('../../tests/fixtures/transformer-reference.json', import.meta.url), 'utf8'))
   const page = await studio(t)
   const packets = []
@@ -401,6 +515,12 @@ test('Vanilla Transformer runs the saved encoder–decoder example and shows the
     const expected = ref.outputs[key].flat()
     assert.equal(values.length, expected.length)
     assert.ok(values.every((v, i) => Math.abs(v - expected[i]) <= ref.absolute_tolerance))
+    if (key === 'logits') {
+      const red = ref.vocabulary.indexOf('red')
+      const lastRow = ref.decoder_ids.length - 1
+      checkReference(t, 'Vanilla Transformer · final decoder logit for red', ref.outputs.logits[lastRow][red],
+        values[lastRow * ref.vocabulary.length + red], ref.absolute_tolerance)
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 })
   assert.ok(await view.evaluate(el => el.scrollWidth <= el.clientWidth))
@@ -753,7 +873,7 @@ test('tensor scene samples the selected channel and releases its GPU textures', 
   assert.ok(result.releasedOnExit)
 })
 
-test('MLP records matching losses and activations, then clears and reproduces a cancelled run', async t => {
+test('Core accuracy · MLP records matching losses and activations, then clears and reproduces a cancelled run', async t => {
   const page = await studio(t)
   const runs = new Map()
   page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
@@ -806,6 +926,17 @@ test('MLP records matching losses and activations, then clears and reproduces a 
   await waitEpoch(80)
   assert.equal(await metric(page, 'Correct predictions'), '16/16')
   assert.ok(Number(await metric(page, 'Binary cross-entropy')) < 0.05)
+  const { dataset } = JSON.parse(readFileSync(new URL('../../tests/fixtures/mlp-xor.json', import.meta.url), 'utf8'))
+  const final = newRun.at(-1).tensors
+  const history = final.find(tensor => tensor.tensorId === 0).values
+  const logits = final.find(tensor => tensor.tensorId === 3).values
+  assert.equal(history.at(-2), 80)
+  assert.equal(logits.length, dataset.length)
+  const meanLoss = dataset.reduce((sum, [, , label], i) => {
+    const signed = label === 1 ? -logits[i] : logits[i]
+    return sum + Math.max(0, signed) + Math.log1p(Math.exp(-Math.abs(signed)))
+  }, 0) / dataset.length
+  checkReference(t, 'MLP · XOR mean binary cross-entropy at epoch 80', meanLoss, history.at(-1), 1e-6)
   assert.equal(await chartLength(), 9)
   await setRange(page.locator('#timeline'), 1)
   await waitEpoch(10)
@@ -975,21 +1106,36 @@ test('MLP acceptance: pause a fresh XOR run and explain the hidden grid with the
   assert.equal(await formulas.locator('[aria-pressed=true]').count(), 0)
 })
 
-test('Engine 1: run all five catalog entries in one Studio tab', async t => {
+test('Core accuracy · Engine 1: run all five catalog entries in one Studio tab', async t => {
   const page = await studio(t)
   const catalog = page.locator('.studio-heading select')
   const mode = page.locator('.mode-select select')
   const tab = name => page.getByRole('tab', { name, exact: true }).click()
-  const run = async () => {
+  let lastFrame
+  page.on('websocket', socket => socket.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) lastFrame = decodeFrame(Uint8Array.from(payload).buffer)
+  }))
+  const run = async (finalStep = 0) => {
     await page.locator('.work-status').filter({ hasText: 'Ready' }).waitFor()
     assert.equal(await page.locator('.metrics dd').count(), 0)
+    lastFrame = undefined
     await button(page, 'Run model').click()
     await finished(page)
+    assert.equal(lastFrame?.stepId, finalStep)
+    return lastFrame.tensors
+  }
+  const checkPredictions = async (label, expected, total) => {
+    const score = await metric(page, 'Correct predictions')
+    const match = /^(\d+)\/(\d+)$/.exec(score)
+    assert.ok(match, label + ' reports a count and a dataset size')
+    assert.equal(Number(match[2]), total, label)
+    checkReference(t, label, expected, Number(match[1]))
   }
 
   await catalog.selectOption('linear-regression')
   await page.locator('.playback select').selectOption('4')
-  await run()
+  const linear = await run(40)
+  checkReference(t, 'Linear regression · fitted slope at step 40', 2, linear.find(tensor => tensor.tensorId === 2).values[0], 2e-6)
   assert.equal(await metric(page, 'Slope w'), '2.00000')
   assert.equal(await metric(page, 'Intercept b'), '1.00000')
   await tab('Math')
@@ -1002,8 +1148,8 @@ test('Engine 1: run all five catalog entries in one Studio tab', async t => {
 
   await mode.selectOption('1')
   await page.locator('.playback select').selectOption('4')
-  await run()
-  assert.equal(await metric(page, 'Correct predictions'), '10/10')
+  await run(40)
+  await checkPredictions('Logistic regression · correct predictions out of 10 at step 40', 10, 10)
   const logisticPlot = page.getByRole('img', { name: /Two-class data/ })
   const fittedBoundary = await logisticPlot.screenshot()
   await tab('Pseudocode')
@@ -1015,9 +1161,12 @@ test('Engine 1: run all five catalog entries in one Studio tab', async t => {
   assert.ok(!fittedBoundary.equals(await logisticPlot.screenshot()), 'rewinding restores the initial probability plot')
 
   await catalog.selectOption('svm')
+  await mode.selectOption({ label: 'Linear SVM · two moons' })
+  await run()
+  await checkPredictions('Linear SVM · correct predictions on the 36 two-moons points', 32, 36)
   await mode.selectOption({ label: 'RBF SVM · two moons' })
   await run()
-  assert.equal(await metric(page, 'Correct predictions'), '36/36')
+  await checkPredictions('RBF SVM · correct predictions on the 36 two-moons points', 36, 36)
   await button(page, '3D').click()
   const surface = page.getByRole('img', { name: /SVM decision surface/ })
   await tab('Math')
@@ -1033,11 +1182,14 @@ test('Engine 1: run all five catalog entries in one Studio tab', async t => {
   const route = page.getByRole('group', { name: 'Point path' })
   assert.deepEqual(await route.getByRole('button').allTextContents(), ['Root node 0', 'Node 2', 'Leaf 4'])
   await tab('Pseudocode')
-  assert.match(await activeLine(page).innerText(), /return.*class 2/)
+  const leaf = /return.*class (\d+)/.exec(await activeLine(page).innerText())
+  assert.ok(leaf, 'the selected CART leaf reports its predicted class')
+  checkReference(t, 'CART · predicted class at (3, 2)', 2, Number(leaf[1]))
 
   await catalog.selectOption('k-means')
-  await run()
+  const kmeans = await run(2)
   const log = page.getByRole('region', { name: 'K-Means iteration log' })
+  checkReference(t, 'K-Means · final SSE at iteration 2', 22, kmeans.find(tensor => tensor.tensorId === 3).values[0])
   assert.equal(await log.locator('dd').innerText(), '22')
   await page.getByRole('slider', { name: 'Training history' }).press('ArrowLeft')
   await log.getByRole('heading', { name: 'Iteration 1' }).waitFor()
@@ -1050,7 +1202,9 @@ test('Engine 1: run all five catalog entries in one Studio tab', async t => {
 
   await catalog.selectOption('pca')
   await mode.selectOption({ label: '8 points in 3D · Spread in three directions' })
-  await run()
+  const pca = await run()
+  const ratios = pca.find(tensor => tensor.tensorId === 4).values
+  checkReference(t, 'PCA · fraction of variance retained by PC1 and PC2', 0.8, ratios[0] + ratios[1], 1e-7)
   const plot = page.getByRole('figure', { name: 'PCA projection' })
   await plot.getByRole('slider', { name: 'Projection progress' }).press('End')
   assert.deepEqual(await plot.locator('dd').allTextContents(),
@@ -1608,7 +1762,7 @@ test('K-Means edits restart from the drawn dataset with the selected K and seed'
     return { x: (a.x + a.width/2 + b.x + b.width/2)/2, y: a.y + a.height/2 }
   })
   await page.mouse.click(position.x, position.y)
-  await page.locator('.kmeans-count').filter({ hasText: '7 /' }).waitFor()
+  await page.locator('.dataset-size').filter({ hasText: '7 /' }).waitFor()
   await finished(page)
   const added = starts.at(-1).dataset.at(-1)
   assert.ok(Math.abs(added[0] - 6) < .06 && Math.abs(added[1]) < .06)
@@ -1668,7 +1822,7 @@ test('a K-Means brush stroke stops at exactly 5,000 points', async t => {
   }))
   await page.locator('.studio-heading select').selectOption('k-means')
   const brush = button(page, 'Draw points')
-  await page.locator('.kmeans-count').filter({ hasText: '4,999 / 5,000' }).waitFor()
+  await page.locator('.dataset-size').filter({ hasText: '4,999 / 5,000' }).waitFor()
   await brush.scrollIntoViewIfNeeded()
   const box = await brush.boundingBox()
   await page.mouse.move(box.x + 55, box.y + 55)

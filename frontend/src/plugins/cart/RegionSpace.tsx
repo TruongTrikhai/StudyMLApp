@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { axisLabel } from '../../core/scene/axisLabel'
+import { axisLabel, disposeAxisLabel } from '../../core/scene/axisLabel'
 import type { DecisionMap } from './regions'
 import type { CartNode } from './tree'
 import { useCart } from './CartContext'
@@ -175,7 +175,7 @@ export default function RegionSpace({ map }: { map: DecisionMap }) {
       element.removeEventListener('pointermove', pointerMove)
       element.removeEventListener('pointerup', pointerUp)
       controls.dispose()
-      for (const label of labels) { label.material.map?.dispose(); label.material.dispose() }
+      labels.forEach(disposeAxisLabel)
       renderer.dispose()
       renderer.forceContextLoss()
       element.remove()

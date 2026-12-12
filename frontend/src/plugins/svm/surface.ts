@@ -8,7 +8,7 @@ import { metrics, plotBounds, readField } from './field'
 import type { Field } from './field'
 import { contourTarget, targetColors } from '../../core/lesson/targets'
 import type { SceneTarget } from '../../core/lesson/targets'
-import { axisLabel } from '../../core/scene/axisLabel'
+import { axisLabel, disposeAxisLabel } from '../../core/scene/axisLabel'
 
 function marker(label: number, support: boolean) {
   const icon = document.createElement('canvas')
@@ -168,7 +168,7 @@ const mount: SceneAdapter = (canvas, preset) => {
       grid.dispose()
       axes.geometry.dispose()
       axes.material.dispose()
-      for (const label of labels) { label.material.map?.dispose(); label.material.dispose() }
+      labels.forEach(disposeAxisLabel)
       for (const mat of markers) { mat.map?.dispose(); mat.dispose() }
       skin.dispose()
       for (const entry of contours) entry.material.dispose()
