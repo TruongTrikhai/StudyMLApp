@@ -115,6 +115,10 @@ a { color: #26574c; text-underline-offset: 3px; }
 .controls label span { display: flex; justify-content: space-between; gap: 8px; }
 .controls output { font-variant-numeric: tabular-nums; font-weight: 650; }
 .controls input[type=range] { padding: 0; margin: 4px 0; width: 100%; accent-color: #08795a; }
+.quick-values { display: flex; flex-wrap: wrap; gap: 6px; margin-top: -8px; }
+.quick-values button { flex: 1 0 40px; padding: 7px 4px; font-size: .86rem; font-variant-numeric: tabular-nums; border: 1px solid #b9cec3; background: #f4f8f5; color: #164e3d; }
+.quick-values button:hover { background: #e1efe7; }
+.quick-values button[aria-pressed=true] { background: #17644e; border-color: #17644e; color: white; }
 .metrics { display: flex; gap: 20px; flex-wrap: wrap; min-height: 2.75rem; font-variant-numeric: tabular-nums; }
 .metrics dt { font-size: .78rem; color: #465c50; }
 .metrics dd { display: block; margin-top: 4px; }

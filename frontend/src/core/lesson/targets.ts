@@ -6,6 +6,9 @@ export const targetColors = {
   boundary: '#00725c',
   negativeMargin: '#6440a3',
   positiveMargin: '#a3450d',
+  ridgeConstraint: '#225eab',
+  lassoConstraint: '#753ca2',
+  dbscanRadius: '#98600d',
 }
 export type SceneTarget = keyof typeof targetColors
 

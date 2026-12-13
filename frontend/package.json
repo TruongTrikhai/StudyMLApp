@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "bench:core": "vite build && node tests/benchmark.mjs",
-    "test": "node --experimental-strip-types --test tests/protocol.test.ts tests/svm-field.test.ts tests/playback.test.ts tests/cart-tree.test.ts tests/pca-space.test.ts",
+    "test": "node --experimental-strip-types --test tests/protocol.test.ts tests/svm-field.test.ts tests/playback.test.ts tests/cart-tree.test.ts tests/pca-space.test.ts tests/ridge-lasso.test.ts tests/dbscan.test.ts",
     "test:e2e": "node --experimental-strip-types --test tests/studio.e2e.mjs",
     "test:catalog": "node --experimental-strip-types --test --test-name-pattern=\"Core catalog\" tests/studio.e2e.mjs",
     "test:accuracy": "node --experimental-strip-types --test --test-name-pattern=\"Core accuracy\" tests/studio.e2e.mjs",
@@ -15,6 +15,8 @@
     "test:cache": "node --experimental-strip-types --test --test-name-pattern=\"Cache window|cached heavy step\" tests/studio.e2e.mjs",
     "test:feedback": "node --experimental-strip-types --test --test-name-pattern=\"Run feedback|Core catalog applies|K-Means edits|brush stroke|switch from a computing\" tests/studio.e2e.mjs",
     "test:engine1": "node --experimental-strip-types --test --test-name-pattern=\"Engine 1\" tests/studio.e2e.mjs",
+    "test:ridge-lasso": "node --experimental-strip-types --test --test-name-pattern=\"Ridge / Lasso\" tests/studio.e2e.mjs",
+    "test:dbscan": "node --experimental-strip-types --test --test-name-pattern=DBSCAN tests/studio.e2e.mjs",
     "test:lenet": "node --experimental-strip-types --test --test-name-pattern=LeNet tests/studio.e2e.mjs"
   },
   "dependencies": {

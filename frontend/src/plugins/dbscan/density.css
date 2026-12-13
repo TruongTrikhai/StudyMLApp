@@ -1,0 +1,24 @@
+.density-scene { font-variant-numeric: tabular-nums; }
+.density-scene header, .density-key, .density-inspector, .density-inspector label {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px;
+}
+.density-scene header { justify-content: space-between; margin-bottom: 10px; color: #38544c; font-size: .85rem; }
+.density-scene h3 { margin: 0; font-size: 1.04rem; color: #173e39; }
+.density-plane { display: block; width: 100%; max-height: 380px; background: #f7faf8; border: 1px solid #d9e5df; border-radius: 8px; }
+.scene-stage:has(.density-scene) ~ :is(.metrics, .scene-legend):empty { display: none; }
+.density-point[aria-disabled=false] { cursor: pointer; }
+.density-point text { font-size: 12px; font-weight: 650; paint-order: stroke; fill: #163833; stroke: #f7faf8; stroke-width: 3px; }
+.density-point[data-changed=true] .point-hit { fill: #f7cb64; fill-opacity: .46; }
+.density-point:focus-visible .point-hit, .density-point[aria-disabled=false]:hover .point-hit { stroke: #153c35; stroke-width: 1.5; }
+.density-key { justify-content: center; font-size: .85rem; color: #395651; margin: 8px 0 14px; }
+.density-key span:nth-child(3), .density-labels b { color: #a33c28; }
+.density-scene .metrics { justify-content: space-between; gap: 10px; margin: 0 0 12px; }
+.density-inspector { justify-content: space-between; font-size: .9rem; background: #fff7e7; color: #62451e; border-radius: 8px; padding: 10px 14px; }
+.density-inspector select { font: inherit; color: inherit; padding: 4px; border: 1px solid #baa67f; border-radius: 4px; background: white; max-width: 100%; }
+.density-inspector p, .density-members { width: 100%; margin: 0; }
+.density-members, .density-labels { max-height: 9rem; overflow: auto; line-height: 1.5; }
+.density-members { font-weight: 600; }
+.density-change, .density-labels { margin: 10px 0 0; font-size: .86rem; }
+.density-change strong { display: block; color: #07614a; margin-top: 4px; }
+.density-labels > div { display: grid; grid-template-columns: 4rem 1fr; border-bottom: 1px solid #dce6df; padding: 5px; }
+.density-example { background: #f2f7f3; padding: 10px 12px; border-radius: 6px; font-size: .87rem; }

@@ -1,0 +1,32 @@
+import { LessonSection, MathLink } from '../../core/lesson/LessonPanel'
+import { NeighborhoodCheck, ScanCode } from './ScanLesson'
+
+<LessonSection tab="intuition">
+
+DBSCAN grows clusters from dense neighborhoods. A solid **core** point can extend its cluster. A hollow **border** point belongs to a cluster but cannot extend it. A cross marks **noise**.
+
+{props.preset.inputDescription}
+
+Choose **Run model** to replay the search. Gold halos show the points whose labels changed at each step.
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+Select <MathLink target="dbscanRadius" label="Epsilon neighborhood">$N_\varepsilon(p)$</MathLink> to highlight the closed disk around the inspected point.
+
+$$
+N_\varepsilon(p)=\{q:\|q-p\|_2\leq\varepsilon\}
+$$
+
+Count the center and every point exactly on the boundary. A core point has at least **Min samples** neighbors. A non-core point within ε of a core point is a border point. Other points are noise when the search ends.
+
+<NeighborhoodCheck />
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+<ScanCode />
+
+</LessonSection>

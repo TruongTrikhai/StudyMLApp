@@ -12,8 +12,8 @@ export function featurePlane(bounds: Bounds, width = 352) {
 }
 
 // Keep Euclidean distances proportional on screen and leave room around the outermost markers.
-export function fitPointPlane(points: number[][]) {
-  const width = 480, plotWidth = width - left - rightMargin, plotHeight = bottom - top
+export function fitPointPlane(points: number[][], { width = 480, radius = 0 } = {}) {
+  const plotWidth = width - left - rightMargin, plotHeight = bottom - top
   const xs = points.map(([x]) => x), ys = points.map(([, y]) => y)
   const xmin = Math.min(...xs), xmax = Math.max(...xs), ymin = Math.min(...ys), ymax = Math.max(...ys)
   const midX = (xmin + xmax) / 2, midY = (ymin + ymax) / 2
@@ -21,7 +21,8 @@ export function fitPointPlane(points: number[][]) {
   const magnitude = Math.max(Math.abs(midX), Math.abs(midY))
   // Allow for float32 rounding of the transmitted center when data is far from the origin.
   const padding = Math.max(span * 0.12, magnitude * 2 ** -23 / plotHeight)
-  const unit = span > 0 ? span + 2 * padding : Math.max(1, magnitude) / plotHeight
+  const unit = Math.max(span > 0 ? span + 2 * padding : Math.max(1, magnitude) / plotHeight,
+    (xmax - xmin + 2 * radius) / plotWidth, (ymax - ymin + 2 * radius) / plotHeight)
   return featurePlane({
     xmin: midX - unit * plotWidth / 2, xmax: midX + unit * plotWidth / 2,
     ymin: midY - unit * plotHeight / 2, ymax: midY + unit * plotHeight / 2,

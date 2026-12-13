@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ComponentType, FormEvent } from 'react'
 import { LiveSession } from './core/session/liveSession'
 import type { RunState } from './core/session/liveSession'
@@ -158,12 +158,15 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
     session.current?.start({ ...preset.params, ...draft.current })
   }
 
-  function changeSlider(key: string, value: number) {
+  function changeSlider(key: string, value: number, released = false) {
     const next = { ...draft.current, [key]: value }
     draft.current = next
     setValues(next)
     if (live) session.current?.update({ ...preset.params, ...next })
-    else setPending(true)
+    else if (released) {
+      setPending(false)
+      session.current?.commit({ ...preset.params, ...next })
+    } else setPending(true)
   }
 
   function applySlider() {
@@ -193,13 +196,20 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
           {assets.Controls && <fieldset className="model-inputs" disabled={locked}>
             <assets.Controls onValidityChange={setValid} />
           </fieldset>}
-          {controls.map(p => <label key={p.key}>
-            <span>{p.label}<output htmlFor={'param-' + p.key}>{values[p.key]}</output></span>
-            <input id={'param-' + p.key} name={p.key} type="range" aria-label={p.label}
-              min={p.min} max={p.max} step={p.step} value={values[p.key]} disabled={locked}
-              onChange={e => changeSlider(p.key, Number(e.target.value))}
-              onPointerUp={applySlider} onKeyUp={applySlider} onBlur={applySlider} />
-          </label>)}
+          {controls.map(p => <Fragment key={p.key}>
+            <label>
+              <span>{p.label}<output htmlFor={'param-' + p.key}>{values[p.key]}</output></span>
+              <input id={'param-' + p.key} name={p.key} type="range" aria-label={p.label}
+                min={p.min} max={p.max} step={p.step} value={values[p.key]} disabled={locked}
+                onChange={e => changeSlider(p.key, Number(e.target.value))}
+                onPointerUp={applySlider} onKeyUp={applySlider} onBlur={applySlider} />
+            </label>
+            {p.quickValues && <div className="quick-values" role="group" aria-label={p.label + ' shortcuts'}>
+              {p.quickValues.map(value => <button key={value} type="button" disabled={locked}
+                aria-label={'Set ' + p.label + ' to ' + value} aria-pressed={values[p.key] === value}
+                onClick={() => changeSlider(p.key, value, true)}>{value}</button>)}
+            </div>}
+          </Fragment>)}
           <div className="run-feedback" role="status" aria-atomic="true"
             data-pending={pending || waitingForFrame} data-invalid={checkInput || !!error}>
             <div className="work-status">{statusLabel()}{step !== null && !previous && ' · Step ' + step}</div>
@@ -222,6 +232,7 @@ function Workbench({ plugin, assets, preset: initialPreset }: { plugin: Algorith
         </div>}
         <div className="scene-stage" aria-busy={waitingForFrame} data-previous={previous}>
           {assets.Scene ? <assets.Scene frame={displayed?.frame ?? null} preset={preset}
+            target={target} onSelectTarget={selectTarget}
             playbackStepMs={plugin.playbackStepMs && plugin.playbackStepMs / history.speed} /> :
             <canvas key={view + sceneRun} ref={canvas} role="img" aria-label="Algorithm data plot" />}
           {(waitingForFrame || pending) && <span className="computing-badge">

@@ -1,0 +1,56 @@
+import { LessonSection, MathLink } from '../../core/lesson/LessonPanel'
+import { FitCode } from './FitLesson'
+
+<LessonSection tab="intuition">
+
+Each point on the plot represents two weights. The open circle marks the least-squares fit for the four observations.
+
+Raise $\alpha$ from zero. The region shrinks and the green fit moves along its boundary. The dashed curve shows other weights with the same mean squared error (MSE).
+
+{props.preset.inputDescription}
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+The residual for row $i$ is $r_i=y_i-(w_1 x_{i1}+w_2 x_{i2}+b)$. Only the weights receive a penalty.
+
+</LessonSection>
+
+<LessonSection tab="math" when={props.preset.params?.mode === 'ridge'}>
+
+Ridge minimizes the sum of squared errors plus a squared L2 penalty.
+
+$$
+\sum_{i=1}^n r_i^2 + \alpha (w_1^2+w_2^2)
+$$
+
+Select <MathLink target="ridgeConstraint" label="L2 constraint">$\sqrt{w_1^2+w_2^2}\le r$</MathLink> to highlight the L2 disk. Its radius is the distance from the origin to the fitted point.
+
+</LessonSection>
+
+<LessonSection tab="math" when={props.preset.params?.mode === 'lasso'}>
+
+Lasso minimizes half the mean squared error plus an L1 penalty.
+
+$$
+\frac{1}{2n}\sum_{i=1}^n r_i^2 + \alpha (|w_1|+|w_2|)
+$$
+
+Select <MathLink target="lassoConstraint" label="L1 constraint">$|w_1|+|w_2|\le r$</MathLink> to highlight the L1 diamond. Each corner is $r$ units from the origin.
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+The slider sets $\alpha$. The fitted weights set $r$. At $\alpha=0$ the boundary just reaches the least-squares fit.
+
+Ridge and Lasso scale the error differently, following scikit-learn's conventions.
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+<FitCode preset={props.preset} />
+
+</LessonSection>

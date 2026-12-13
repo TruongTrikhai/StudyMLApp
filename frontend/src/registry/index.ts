@@ -4,7 +4,10 @@ import type { engines } from './engines'
 import type { SceneTarget } from '../core/lesson/targets'
 
 export type Frame = ReturnType<typeof decodeFrame>
-export type Hyperparameter = { key: string; label: string; min: number; max: number; step: number; initial: number }
+export type Hyperparameter = {
+  key: string; label: string; min: number; max: number; step: number; initial: number
+  quickValues?: number[]
+}
 export interface Preset {
   name: string
   dataset: number[][]
@@ -19,7 +22,14 @@ export interface Preset {
 }
 export type Metric = { label: string; value: string }
 export interface LessonProps { preset: Preset; step: number | null; finalEpoch: boolean }
-export interface SceneProps { frame: Frame | null; preset: Preset; playbackStepMs?: number; onEditPreset?: (preset: Preset) => void }
+export interface SceneProps {
+  frame: Frame | null
+  preset: Preset
+  playbackStepMs?: number
+  onEditPreset?: (preset: Preset) => void
+  target?: SceneTarget | null
+  onSelectTarget?: (target: SceneTarget | null) => void
+}
 export type SceneProvider = ComponentType<PropsWithChildren<SceneProps>>
 export type ModelControls = ComponentType<{ onValidityChange: (valid: boolean) => void }>
 export type SceneAdapter = (canvas: HTMLCanvasElement, preset: Preset) => {

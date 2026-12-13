@@ -51,15 +51,17 @@ On Intel Macs, setup selects PyTorch 2.2.2 and NumPy 1.26. On Apple Silicon, the
 
 Choose an algorithm from the catalog, select a mode, and click **Run model**.
 
-Each algorithm's header lists its compute backend and architecture fidelity. **Controls** shows the current point count and limit, or the accepted image or sequence size. For example, the SVM limit changes from 5,000 points with the linear kernel to 3,000 with RBF. Regression, CART, and K-Means update after you pause while dragging a model slider. SVM applies the change when you release the slider. PCA, MLP, LeNet-5, and Vanilla Transformer use preset model parameters.
+Each algorithm's header lists its compute backend and architecture fidelity. **Controls** shows the current point count and limit, or the accepted image or sequence size. For example, the SVM limit changes from 5,000 points with the linear kernel to 3,000 with RBF. Regression, Ridge / Lasso, CART, K-Means, and DBSCAN update after you pause while dragging a model slider. SVM applies the change when you release the slider. PCA, MLP, LeNet-5, and Vanilla Transformer use preset model parameters.
 
 | Mode | What to try |
 | --- | --- |
 | Linear Regression | Run the default 40 steps on seven points from `y = 2x + 1`. Compare the prediction with the reference line as the slope approaches 2, the intercept approaches 1, and MSE approaches zero. |
 | Logistic Regression | Read the probability of class 1 next to each point. Move **Classification threshold** to see the decision boundary and the number of correct predictions change. |
+| Ridge / Lasso | [Compare the two penalties](#compare-ridge-and-lasso) on two datasets. Use the shortcuts below **Penalty α** to see which weight Lasso sets to zero first. |
 | Support Vector Machine (SVM) | Compare the linear and RBF kernels on the same two moons. Rings mark the support vectors. In RBF mode, release the **Gamma (γ)** slider to recompute the boundary and margins. Select **3D** to rotate the decision surface with the mouse. |
 | Decision Tree (CART) | Follow the **True** and **False** branches to the predicted class at a leaf. On the 12-point dataset, select **Node 2** to see the `x₂ ≤ 1` split and the six samples that reach it. **Leaf 4** predicts class 2 and receives two samples. |
 | K-Means | Change **Number of clusters (K)** or **Initialization seed**, or drag on the plot to add points. Open **Math** or **Pseudocode** to see cluster assignments and center updates. |
+| DBSCAN | [Explore a neighborhood](#explore-dbscan-neighborhoods) and change **Epsilon (ε)** or **Min samples**. Rewind the search to see a point change from noise to border. |
 | PCA | Select a point in the 3D scene and open **Math** to follow centering, projection, and explained variance. Compare the two eight-point datasets to see why PC1–PC2 retains 99.2% of the variance in one and 80% in the other. |
 | Multilayer Perceptron (MLP) | Train on 16 XOR points. In **Layer space**, follow a point and the surrounding grid from the input through the hidden layer, tanh, and the output. Use **Training history** to compare epochs. |
 | LeNet-5 | Run a seven or a zero through the same network. Select a convolution or pooling layer to see its formula, measured output shape, and feature map. |
@@ -76,7 +78,68 @@ To compare tree shapes, change **Mode / dataset** and select **Run model**.
 
 After running a model, open **Math** under **Lesson**. Select `w` or `b` to inspect the slope or intercept of the regression line. For SVM, select `f = −1` or `f = +1` to highlight a margin. In 3D the camera points toward the selected margin. Select the symbol again to clear it.
 
-In **Pseudocode**, the highlighted line and step number follow the scene, even when you rewind. For regression, step 0 records the initial state and each subsequent step records a gradient update. SVM returns one result per fit.
+In **Pseudocode**, the highlighted line and step number follow the scene, even when you rewind. For linear and logistic regression, step 0 records the initial state and each subsequent step records a gradient update. SVM, Ridge, and Lasso return one result per fit.
+
+### Compare Ridge and Lasso
+
+Select **Ridge / Lasso** in the catalog. Choose **Ridge · L2 penalty** or **Lasso · L1 penalty** and click **Run model**. This first pair uses all four combinations of −1 and 1 for the two features, with `y = 2x₁ + 0.25x₂`. A second pair uses correlated features. [View both datasets](./tests/fixtures/ridge-lasso.json).
+
+Move **Penalty α** from 0 to 4 in steps of 0.05. Pause while dragging to update the fit, use the arrow keys for a single step, or select a value below the slider to jump to a useful comparison. Switching presets clears the previous result and resets α to 1.
+
+The horizontal axis shows the first weight and the vertical axis shows the second. The open circle marks the least-squares fit. The green point minimizes the mean squared error (MSE) within the shaded region. The dashed curve traces other weights with the same MSE, allowing the intercept to adjust.
+
+Open **Math** and select the constraint formula. The plot highlights the blue **L2 disk** for Ridge or the purple **L1 diamond** for Lasso. Select the inequality above the plot to toggle the same highlight. The slider controls the penalty α. The plot derives the bound from the fitted weights using `r = √(w₁² + w₂²)` for Ridge and `r = |w₁| + |w₂|` for Lasso.
+
+| Penalty α | Ridge (w₁, w₂) | Lasso (w₁, w₂) |
+| --- | --- | --- |
+| 0 | (2, 0.25) | (2, 0.25) |
+| 0.25 | (1.88235, 0.23529) | (1.75, 0) |
+| 1 | (1.6, 0.2) | (1, 0) |
+
+#### Which weight reaches zero first?
+
+Open **Pseudocode**. The highlighted line identifies the branch used for the displayed fit. Lasso compares each feature's score magnitude |ρ| with α. When |ρ| ≤ α, that weight becomes zero. The panel shows the scores at the fitted weights.
+
+| Lasso preset | Just before the threshold | At the threshold | Prediction |
+| --- | --- | --- | --- |
+| **Lasso · L1 penalty** | α = 0.20 gives (1.8, 0.05) | α = 0.25 gives (1.75, **0**) | ŷ = 1.75x₁ |
+| **Lasso · Correlated features** | α = 0.45 gives (0.075, −1.0875) | α = 0.50 gives (**0**, −1) | ŷ = 3 − x₂ |
+
+In the first example, the fit reaches the right corner of the diamond. In the second, it reaches the bottom corner. At α = 1.5 in the correlated example, both weights are zero and every prediction equals the intercept, 3. Choose **Ridge · Correlated features** and select 0.5 to see both weights stay nonzero.
+
+The NumPy runner centers the inputs and target, leaves the intercept unpenalized, and follows scikit-learn's scaling. Ridge minimizes the sum of squared errors plus `α(w₁² + w₂²)`. Lasso minimizes half the mean squared error plus `α(|w₁| + |w₂|)`. At zero penalty both modes use least squares.
+
+The Python tests check all 81 slider positions for both methods on both Studio datasets and a separate shifted dataset. They compare coefficients, intercepts, predictions, and errors with scikit-learn, using ordinary least squares at α = 0. The Chromium tests also check keyboard input, rapid slider changes, formula highlighting, and late replies after switching sessions. Run the browser check with Studio open.
+
+```shell
+uv run --directory backend --locked python -m unittest discover -s tests -p test_ridge_lasso.py
+pnpm --filter studio-frontend test:ridge-lasso
+```
+
+### Explore DBSCAN neighborhoods
+
+Select **DBSCAN → Two groups and an outlier**, keep **Epsilon (ε)** at 1 and **Min samples** at 4, then choose **Run model**. The search uses Euclidean distance and counts the center and the points exactly on the circle. A solid point can expand a cluster. A hollow point belongs to a cluster but cannot extend it. A cross marks noise.
+
+1. Open **Math** and select the neighborhood formula. Select P1 on the map or in **Inspect point**. Its disk contains P1, P2, P3, P4 and P5. The four neighbors of P1 are all exactly one unit away.
+2. Open **Pseudocode** and rewind **Cluster expansion** to step 1. P2 expands cluster C0 by adding P6 and P7. Gold halos mark changed labels.
+3. Return to the last step and inspect P12. At ε = 1 it sees only itself. Select **2** below the slider. The groups merge, and P12 becomes a border point next to the core points P6 and P9.
+4. Select **A chain of neighbors** and run again. Step 0 marks P1 as noise. Step 1 adds it to P2's cluster as a border point. Lower **Min samples** to 3 to extend the cluster to P8.
+
+Slider updates in an existing session show the final result. Choose **Run model** for the complete expansion history. The backend accepts up to 5,000 two-dimensional points. It scans seeds in input order and leaves a border point shared by two clusters with the first cluster to reach it.
+
+| Dataset | ε | Min samples | Clusters | Core | Border | Noise |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Two groups and an outlier | 1 | 4 | 2 | 3 | 8 | P12 |
+| Two groups and an outlier | 2 | 4 | 1 | 11 | 1 | None |
+| A chain of neighbors | 1 | 4 | 1 | 1 | 4 | P6, P7, P8 |
+| A chain of neighbors | 1 | 3 | 1 | 4 | 4 | None |
+
+The Python tests compare the exact cluster labels, core and border assignments, and noise indices with scikit-learn for all 160 slider combinations across the [two datasets](./tests/fixtures/dbscan.json). They also check duplicates, shared borders, cancellation, and 5,000 coincident points. Run the Chromium check with Studio open.
+
+```shell
+uv run --directory backend --locked python -m unittest discover -s tests -p test_dbscan.py
+pnpm --filter studio-frontend test:dbscan
+```
 
 ### Run a local image through LeNet-5
 
@@ -330,7 +393,7 @@ Orbit controls now detach their keyboard listeners even if the canvas has alread
 
 ### Core MVP acceptance
 
-On Windows 11 x64, all 67 backend tests, 21 frontend unit tests, and 44 Chromium tests passed. The production build succeeded. Vite reported one size warning for the minified Three.js module (515.48 kB).
+At the eight-entry Core checkpoint on Windows 11 x64, all 67 backend tests, 21 frontend unit tests, and 44 Chromium tests passed. The production build succeeded. Vite reported one size warning for the minified Three.js module (515.48 kB).
 
 The run covered all 19 presets and 10 numerical comparisons across the eight Core entries. It also checked tensor alignment, Transformer attention beams, PCA scene reuse, K-Means input limits, rapid slider changes, and restarting while a result was in flight. All 12 rounds of switching between SVM, LeNet-5, and Transformer released the tracked textures and sockets. Two regression playback cycles restored all 132 requested snapshots byte for byte.
 
