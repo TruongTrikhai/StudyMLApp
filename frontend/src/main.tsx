@@ -1,5 +1,6 @@
 import { StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
+import { version } from '../package.json'
 import { SampleSession } from './SampleSession'
 import { TorchProbe } from './TorchProbe'
 import { PluginStudio } from './PluginStudio'
@@ -58,6 +59,7 @@ function Studio() {
       <header className="masthead">
         <span className="mark" aria-hidden="true">∿</span>
         <span>AI &amp; ML Visualization Studio</span>
+        <small>v{version}</small>
       </header>
       <main>
         <PluginStudio />

@@ -1,16 +1,22 @@
+import tomllib
+from pathlib import Path
+
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 
 from .protocol import SUBPROTOCOL
 from .session import Ack, GetSnapshot, SessionManager, Start, UpdateParams, control_message
 
-app = FastAPI(title="AI & ML Visualization Studio")
+with (Path(__file__).resolve().parents[1] / "pyproject.toml").open("rb") as manifest:
+    version = tomllib.load(manifest)["project"]["version"]
+
+app = FastAPI(title="AI & ML Visualization Studio", version=version)
 ALLOWED_ORIGINS = {"http://127.0.0.1:5173", "http://localhost:5173"}
 
 
 @app.get("/api/health")
 def health() -> dict[str, str]:
-    return {"service": "ml-viz-backend", "status": "ok"}
+    return {"service": "ml-viz-backend", "status": "ok", "version": app.version}
 
 
 @app.websocket("/ws")

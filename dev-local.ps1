@@ -93,7 +93,8 @@ try {
     }
 
     $deadline = [DateTime]::UtcNow.AddSeconds(30)
-    while (-not ((Test-StudioFrontend) -and (Test-StudioBackend $studioUrl))) {
+    # Only ask Vite to proxy the health check once Python can answer it.
+    while (-not ((Test-StudioBackend $backendUrl) -and (Test-StudioFrontend) -and (Test-StudioBackend $studioUrl))) {
         Assert-ChildRunning $backend 'backend'
         Assert-ChildRunning $frontend 'frontend'
         if ([DateTime]::UtcNow -ge $deadline) { throw 'Studio did not become ready within 30 seconds. See .local-run/.' }

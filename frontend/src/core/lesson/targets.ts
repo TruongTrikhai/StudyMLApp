@@ -9,6 +9,8 @@ export const targetColors = {
   ridgeConstraint: '#225eab',
   lassoConstraint: '#753ca2',
   dbscanRadius: '#98600d',
+  boostResidual: '#a34a0f',
+  boostLeaf: '#07654b',
 }
 export type SceneTarget = keyof typeof targetColors
 

@@ -51,6 +51,49 @@ class RecordingSocket:
 
 
 class SessionResourceTests(unittest.IsolatedAsyncioTestCase):
+    async def test_release_extension_runners_release_heavy_frames_on_cancel_and_disconnect(self):
+        # Repeat the real examples to cross the heavy-frame threshold, including single-result fits.
+        square = json.loads((FIXTURES / "ridge-lasso.json").read_text())["square"] * 300
+        groups = json.loads((FIXTURES / "dbscan.json").read_text())["groups"] * 100
+        steps = json.loads((FIXTURES / "xgboost.json").read_text())["steps"] * 150
+        cases = [
+            ("ridge-lasso", square, {"mode": "ridge"}, 0),
+            ("ridge-lasso", square, {"mode": "lasso"}, 0),
+            ("dbscan", groups, {"trace": "expansion"}, 1),
+            ("xgboost", steps, {"rounds": 6}, 1),
+        ]
+        for explicit in (True, False):
+            for sid, (name, data, params, last) in enumerate(cases, 1):
+                with self.subTest(plugin=name, params=params, explicit=explicit):
+                    socket = RecordingSocket()
+                    session = SessionManager(socket, use_tensors=True)
+                    try:
+                        await session.start(Start(type="START", session_id=sid, algo_id=name,
+                                                  dataset=data, params=params))
+                        for step in range(last + 1):
+                            await asyncio.wait_for(socket.first_frame.wait(), timeout=30)
+                            self.assertEqual(socket.frames[-1], (sid, step))
+                            self.assertEqual(session.waiting_step, step)
+                            if step < last:
+                                socket.first_frame.clear()
+                                session.ack(Ack(type="ACK", session_id=sid, last_step_id=step))
+                        self.assertEqual(session.cache_window, [0, last])
+                        task = session.task
+                        self.assertFalse(task.done())
+                        if explicit:
+                            await session.cancel(explicit=True)
+                            self.assertEqual(socket.states[-1]["state"], "cancelled")
+                            self.assertFalse(session.heavy_frames)
+                    finally:
+                        await session.close()
+                    self.assertTrue(task.done())
+                    self.assertIsNone(session.plugin)
+                    self.assertIsNone(session.waiting_step)
+                    self.assertIsNone(session.task)
+                    self.assertFalse(session.heavy_frames)
+                    await session.snapshot(GetSnapshot(type="GET_SNAPSHOT", session_id=sid, step_id=last))
+                    self.assertEqual(len(socket.frames), last + 1)
+
     async def test_full_cache_releases_every_packet_on_switch(self):
         asyncio.get_running_loop().slow_callback_duration = 2
         dataset = []

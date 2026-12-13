@@ -1,0 +1,53 @@
+import { CodeLine, LessonSection, MathLink } from '../../core/lesson/LessonPanel'
+import { TracePoint, WorkedUpdate } from './BoostLesson'
+
+<LessonSection tab="intuition">
+
+Each tree divides the points into at most two groups called **leaves**. All points in one leaf get the same correction. Select a leaf to highlight its points on the green prediction line.
+
+{props.preset.inputDescription}
+
+Select **Run model** to record every tree. Use **Tree iteration** to compare the orange gaps between targets and predictions.
+
+<TracePoint />
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+Start with the mean target. Each tree fits the **previous** residuals. For a leaf with $n$ points, the L2 penalty adds 1 to the denominator.
+
+</LessonSection>
+
+<LessonSection tab="math" when={props.step > 0}>
+
+<MathLink target="boostLeaf" label="Leaf correction">$\displaystyle\Delta_t=\eta\,\frac{\sum_{i\in L}r_{i,t-1}}{n+1}$</MathLink>
+
+Add the correction to the previous prediction. The leaf value already includes the learning rate $\eta$.
+
+</LessonSection>
+
+<LessonSection tab="math">
+
+Select <MathLink target="boostResidual" label="Remaining residual">$r_t = y - \hat y_t(x)$</MathLink> to highlight the new residuals. A positive value means the prediction is too low.
+
+<WorkedUpdate />
+
+**Training RMSE** is the square root of the mean squared residual across all points.
+
+</LessonSection>
+
+<LessonSection tab="code">
+
+<ol className="code-lines">
+  <CodeLine active={props.step === 0}>Predict the target mean for every point.</CodeLine>
+  <CodeLine>Compute the residuals from the previous predictions.</CodeLine>
+  <CodeLine>Find the split with the largest gain. Keep a single leaf if splitting does not help.</CodeLine>
+  <CodeLine>For each leaf, multiply its residual sum by η and divide by the point count plus 1.</CodeLine>
+  <CodeLine active={props.step > 0}>Add the scaled leaf value to each prediction. Record the new residuals and training RMSE.</CodeLine>
+  <CodeLine>Repeat until all boosting rounds are complete.</CodeLine>
+</ol>
+
+<TracePoint />
+
+</LessonSection>

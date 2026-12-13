@@ -2,6 +2,10 @@
 
 StudyMLApp is a machine learning studio that runs on your computer. Watch a regression line change at each training step, move a classification threshold to explore a decision boundary, or trace a sample through a CART tree. Python trains the models and streams results over WebSocket to the React frontend.
 
+**[Version 1.0.0](./RELEASE.md)** includes 11 plugins, 27 presets and three visualization engines. See the [release walkthrough](./RELEASE.md#release-walkthrough), [performance comparison](./RELEASE.md#performance-comparison) and [known limits](./RELEASE.md#known-limits).
+
+[Install](#install-all-dependencies-after-cloning) · [Start](#run-the-application) · [Three-engine demo](#three-engine-demo) · [Restart from step 0](#restart-from-step-0) · [Stop](#stop-the-application)
+
 ## Install all dependencies after cloning
 
 Install Git, Node.js 22.12 or later (with npm), and uv. The first installation needs an internet connection. uv finds a compatible Python 3.11 or 3.12 interpreter and can download one if needed. [Download Node.js](https://nodejs.org/en/download) · [Install uv](https://docs.astral.sh/uv/getting-started/installation/)
@@ -35,7 +39,53 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\dev-local.ps1
 bash ./dev-local.sh
 ```
 
-Open the Studio in your browser. On Windows, the launcher checks for the frontend on port 5173 and the backend on port 8000. It reuses any running Studio service and installs and starts the other one if needed. If both are ready, it prints the URL. Keep the terminal open while using the app. Press `Ctrl+C` to stop the services started by that terminal. [Open the local Studio](http://127.0.0.1:5173/)
+Keep the terminal open. Open [Studio on port 5173](http://127.0.0.1:5173/) and scroll down to **Local environment → Services**. Look for **Frontend → Running** and **Compute server → Connected**. If the server is still starting, select **Check again**. Both the [Python API](http://127.0.0.1:8000/api/health) and the [frontend proxy](http://127.0.0.1:5173/api/health) should return `"service":"ml-viz-backend"` and `"status":"ok"`. Compare their `version` with the version in the Studio header. If they differ, [stop the earlier instance](#stop-the-application) and launch both services from the same directory.
+
+On Windows, the launcher reuses healthy Studio services and starts any missing one. If it reports an occupied port, check which application owns port 5173 or 8000. Close that application from its own terminal if appropriate, then retry. The Windows launcher writes service logs to `.local-run/`.
+
+### Tested configuration
+
+This is the machine used for the walkthrough. Hardware requirements may vary.
+
+| Component | Tested with |
+| --- | --- |
+| System | Windows 11 x64 build 26300, Windows PowerShell 5.1 |
+| Hardware | Intel Core i5-12500H, 15.7 GiB usable RAM, GeForce RTX 3050 Laptop GPU |
+| Runtime | Node.js 24.14.1, pnpm 10.32.1, uv 0.13.12, Python 3.12.10, PyTorch 2.11.0+cu128 |
+| Browser check | Headless Chromium 159.0.8154.6 with SwiftShader |
+
+## Three-engine demo
+
+Return to **Algorithm Studio** and use one browser tab throughout. Choose each plugin in **Algorithm catalog** and its preset in **Mode / dataset**. All inputs are built in. Switching plugins clears the previous timeline.
+
+### Engine 1 · Fit a line
+
+1. Choose **Linear / Logistic Regression** and **Linear Regression · 7 points on y = 2x + 1**. Set **Speed** to **4×**, click **Run model** and wait for **Complete · Step 40**.
+2. Check that **Slope w** is `2.00000` and **Intercept b** is `1.00000`. Open **Math** and select **w** in the lesson. The triangle on the line shows a rise of two for a run of one.
+
+### Restart from step 0
+
+1. Switch to **Linear Regression · 1,200 points**. Set **Speed** back to **4×**. Move **Learning rate** all the way left to **0.01** and **Training steps** all the way right to **120**. Let the automatic update finish, then click **Run model** to record the full run.
+2. At step 120, the striped section of **Training history** marks steps 0–56 as locked. In this example the cache holds the latest 64 steps, so **Play** at the end can only replay steps 57–120. Click **Step back** to check that step 119 is available.
+3. Click **Restart from step 0**. Studio starts a new computation with the same data and settings. At **Paused · Step 0**, the stripes disappear and **Slope w** returns to `0.00000`. Use **Step forward** to inspect step 1 or **Play** to continue.
+
+If a slider update says **Final step only**, click **Run model** to generate the intermediate steps. [More playback checks](#verify-the-playback-cache-limits)
+
+### Engine 2 · Compare two images
+
+1. Choose **LeNet-5** and **Digit sequence · 7 → 0**. Click **Run model** and wait for step 1.
+2. Select **pool2** in the lesson and set **Channel** to **1** in **Feature maps**. Leave the center cell selected. At row 2, column 2, the lesson shows a **PyTorch value** near `0.10582` for digit 0.
+3. Click **Step back** in **Image history**. The same cell reads about `0.82709` for digit 7. This compares activations from fixed, untrained weights.
+
+### Engine 3 · See which tokens are masked
+
+1. Choose **Vanilla Transformer** and **Replay decoder prefixes · red fox runs**. Click **Run model** and wait for step 3.
+2. Set **Mask** to **Decoder self-attention**, **Head** to **1** and **Query token** to **1 · runs**. Open **Math** and set **Formula step** to **4. Softmax**.
+3. Click **Step back** in **Decoder prefix history**. At **Step 2 / 3**, the **Result row** is `[0.5772, 0.4228, 0.0000]` for `<bos>`, `runs` and `fox`. The causal mask gives `fox` zero weight because it comes after the query.
+
+## Stop the application
+
+Press `Ctrl+C` in the terminal that started Studio. Closing the browser leaves the services running. If Windows printed `Studio is already running` or reused one service, stop each service in its original terminal. To start again, repeat the [launch command](#run-the-application).
 
 ## Try the models
 
@@ -51,7 +101,7 @@ On Intel Macs, setup selects PyTorch 2.2.2 and NumPy 1.26. On Apple Silicon, the
 
 Choose an algorithm from the catalog, select a mode, and click **Run model**.
 
-Each algorithm's header lists its compute backend and architecture fidelity. **Controls** shows the current point count and limit, or the accepted image or sequence size. For example, the SVM limit changes from 5,000 points with the linear kernel to 3,000 with RBF. Regression, Ridge / Lasso, CART, K-Means, and DBSCAN update after you pause while dragging a model slider. SVM applies the change when you release the slider. PCA, MLP, LeNet-5, and Vanilla Transformer use preset model parameters.
+Each algorithm's header lists its compute backend and architecture fidelity. **Controls** shows the current point count and limit, or the accepted image or sequence size. For example, the SVM limit changes from 5,000 points with the linear kernel to 3,000 with RBF. Regression, Ridge / Lasso, CART, K-Means, and DBSCAN update after you pause while dragging a model slider. SVM and XGBoost apply the change when you release the slider. PCA, MLP, LeNet-5, and Vanilla Transformer use preset model parameters.
 
 | Mode | What to try |
 | --- | --- |
@@ -60,6 +110,7 @@ Each algorithm's header lists its compute backend and architecture fidelity. **C
 | Ridge / Lasso | [Compare the two penalties](#compare-ridge-and-lasso) on two datasets. Use the shortcuts below **Penalty α** to see which weight Lasso sets to zero first. |
 | Support Vector Machine (SVM) | Compare the linear and RBF kernels on the same two moons. Rings mark the support vectors. In RBF mode, release the **Gamma (γ)** slider to recompute the boundary and margins. Select **3D** to rotate the decision surface with the mouse. |
 | Decision Tree (CART) | Follow the **True** and **False** branches to the predicted class at a leaf. On the 12-point dataset, select **Node 2** to see the `x₂ ≤ 1` split and the six samples that reach it. **Leaf 4** predicts class 2 and receives two samples. |
+| XGBoost | [Follow one prediction across trees](#follow-one-prediction-across-trees). Compare the current fit with the previous one and inspect the error that remains. |
 | K-Means | Change **Number of clusters (K)** or **Initialization seed**, or drag on the plot to add points. Open **Math** or **Pseudocode** to see cluster assignments and center updates. |
 | DBSCAN | [Explore a neighborhood](#explore-dbscan-neighborhoods) and change **Epsilon (ε)** or **Min samples**. Rewind the search to see a point change from noise to border. |
 | PCA | Select a point in the 3D scene and open **Math** to follow centering, projection, and explained variance. Compare the two eight-point datasets to see why PC1–PC2 retains 99.2% of the variance in one and 80% in the other. |
@@ -141,6 +192,31 @@ uv run --directory backend --locked python -m unittest discover -s tests -p test
 pnpm --filter studio-frontend test:dbscan
 ```
 
+### Follow one prediction across trees
+
+Select **XGBoost → Eight points on a staircase** and choose **Run model**. Keep **Boosting rounds** at 6 and **Learning rate (η)** at 0.5. The backend runs XGBoost on the CPU and sends the initial mean followed by one regression tree per step. Each tree makes at most one split.
+
+1. Choose **P5 (x = 4, y = 7)** under **Inspect point**. Rewind **Tree iteration** to step 0. The starting prediction is 5, so the residual is 7 − 5 = 2.
+2. Select **Step forward** and open **Math**. Select the leaf correction formula to highlight P5–P8. The first tree sends points exactly at the cut to the right leaf, `x ≥ 4`. Its four previous residuals are 2, 2, 4 and 4. With learning rate 0.5 and L2 penalty 1, the correction is `0.5 × 12 / (4 + 1) = 1.2`.
+3. Advance one more step. The same four points now have a residual sum of 7.2, so their next correction is 0.72. The dashed line shows the previous prediction. Select either leaf under the plot to inspect its group, or select the residual formula to highlight the remaining gaps.
+
+| Step | Previous prediction for P5 | Tree change | New prediction | Residual | Training RMSE |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | — | — | 5 | 2 | 3.162 |
+| 1 | 5 | +1.2 | 6.2 | 0.8 | 2.059 |
+| 2 | 6.2 | +0.72 | 6.92 | 0.08 | 1.472 |
+
+To see how a single point can move farther from its target, switch to **A peak between two valleys**, run the model and inspect **P2 (x = 1, y = 1)**. Between steps 1 and 2, the absolute error at P2 rises from 2 to about 2.361. Training RMSE still falls from 2.734 to 2.398 across all ten points.
+
+The runner accepts 2–5,000 rows of `[x, y]`, 1–12 rounds and learning rates from 0.1 to 1. Releasing a slider during an existing session previews the last round. Choose **Run model** again to record all rounds. [View both datasets](./tests/fixtures/xgboost.json)
+
+The [Python checks](./backend/tests/test_xgboost.py) score every possible split on both example datasets and compute leaf changes from previous residuals. They also fit a separate 12-tree model and compare predictions at every round for all ten learning rates. The absolute tolerance is `0.000002`. Run these commands from the project root with Studio running for the Chromium check.
+
+```shell
+uv run --directory backend --locked python -m unittest discover -s tests -p test_xgboost.py
+pnpm --filter studio-frontend test:xgboost
+```
+
 ### Run a local image through LeNet-5
 
 Select **LeNet-5 → Run model** to start with the seven, or choose the zero under **Mode / dataset**. Both images are 28 × 28 grayscale digits on a black background. The runner adds a two-pixel black border on all sides and converts each byte `p` to float32 with `p / 127.5 − 1`. The resulting shape is `[1, 1, 32, 32]` in batch, channel, height, width order. [Digit 7](./tests/fixtures/lenet-seven.pgm) · [Digit 0](./tests/fixtures/lenet-zero.pgm)
@@ -195,8 +271,8 @@ The status in **Controls** follows the active run. When a new result is pending,
 | --- | --- |
 | **Dataset limit** | Choose another preset if the dataset exceeds its limit. The Studio checks before opening a session. At exactly 5,000 K-Means points, drawing stops and the existing points remain usable. You can still change K and the seed. |
 | **Check input** | Enter a whole K-Means seed from 0 to 4,294,967,295. Leaving the field restores the last valid seed. Run and restart are disabled while the seed is invalid. |
-| **Updating** or **Awaiting release** | Pause briefly on a live slider to apply the latest value. Release an SVM slider or its arrow key to submit the change. |
-| **Final step only** | An update to an existing regression session can return just the final step. Select **Run model** to record the full history. |
+| **Updating** or **Awaiting release** | Pause briefly on a live slider to apply the latest value. For SVM and XGBoost, release the slider or arrow key to submit the change. |
+| **Final step only** | A parameter update can return just the last step. Select **Run model** to record the full history. |
 | **Computing** or **Restarting** | Cancel a pending run, or use **Restart from step 0** on a model with playback. Restart clears the previous plot and timeline and ignores late replies. You can cancel while the new session opens. |
 | **Paused · Step 0** | Use **Play** to resume or **Step forward** to advance once. |
 
@@ -216,6 +292,10 @@ To run the browser acceptance tests, start the Studio and open a second terminal
 pnpm --filter studio-frontend exec playwright install chromium --only-shell
 pnpm --filter studio-frontend test:e2e
 ```
+
+To check just the [three-engine demo](#three-engine-demo) in one browser tab, run `pnpm --filter studio-frontend test:demo`. This checks the service connection, the fitted line, cache recovery, both image activations and the masked attention row.
+
+For a shorter check of [version 1.0.0](./RELEASE.md), run `pnpm --filter studio-frontend test:release` with Studio open. It checks the frontend and backend versions, the catalog, numerical results, session cleanup and the [XGBoost walkthrough](./RELEASE.md#release-walkthrough).
 
 To check the Core catalog on its own, run `pnpm --filter studio-frontend test:catalog`. It opens all 19 presets across eight entries, checks input limits and metadata, and inspects **Intuition**, **Math**, and **Pseudocode** for each preset. It also exercises model sliders to verify when changes trigger a run.
 
@@ -390,6 +470,30 @@ The backend check alternates an explicit cancellation and a disconnect while a w
 | Backend process, 144 cycles over real WebSockets | The working set was 1,033 MiB at cycle 12, 1,042 MiB at cycle 96, and 1,041 MiB at cycle 144. The process had 72 threads at each sample from cycle 84 through 144. |
 
 Orbit controls now detach their keyboard listeners even if the canvas has already left the document. Each 3D axis label owns and disposes its sprite geometry so a shared geometry cannot keep an old renderer alive. The backend reuses recently idle workers for model computations to limit per-thread allocations. The CUDA figures cover the PyTorch allocator. The browser check counts WebGL resources under software rendering.
+
+<a id="release-candidate-checks"></a>
+
+### Release checks
+
+The [accepted catalog](./RELEASE.md#accepted-plugins) has **11 entries and 27 presets**. Linear and logistic regression share an entry. Ridge and Lasso also share one. The checks open **Intuition**, **Math** and **Pseudocode** for each preset, start the Python runner and wait for a result in the scene.
+
+| Scope | Catalog entries | Presets | Numerical checks |
+| --- | --- | ---: | --- |
+| Engine 1 · Core | Linear / Logistic Regression, SVM, CART, K-Means, PCA | 12 | 7 checks on regression, classification, clustering and projection |
+| Engines 2 and 3 · Core | MLP, LeNet-5, Vanilla Transformer | 7 | 3 checks on loss, convolution and logits |
+| Engine 1 · Regularization | Ridge / Lasso | 4 | Both coefficients for each fit at α = 1 |
+| Engine 1 · Density clustering | DBSCAN | 2 | Every cluster label, including noise, at ε = 1 and Min samples = 4 |
+| Engine 1 · Boosting | XGBoost | 2 | Every prediction after six trees at η = 0.5 |
+
+The browser compares [ten Core results](#numerical-checks-for-the-eight-core-entries) and eight additional result vectors. In the Windows run, DBSCAN labels matched exactly. The largest absolute errors were 3.67e-8 for the Ridge / Lasso coefficients and 1.59e-7 for the XGBoost predictions. Both were below the 2e-6 tolerance. The checks use the unrounded values received over WebSocket.
+
+**Clean install.** See the [version 1.0.0 verification results](./RELEASE.md#verification) for the final test counts and build status. The earlier restart and resource checks below used the release candidate on the same Windows machine.
+
+**Restart check.** The PowerShell launcher now waits for Python to respond directly before checking the Vite proxy. After this change, two consecutive launches each passed all 18 numerical checks with `pnpm --filter studio-frontend test:release`. Neither launch logged a proxy connection error. Each shutdown with `Ctrl+C` left no child processes, and both loopback ports could be bound exclusively again.
+
+**Session cleanup.** One pass across all 27 presets closed 27 sockets and injected 26 delayed frames from previous sessions. After garbage collection, the test found no retained frame buffers, WebGL contexts, textures or orbit-control keyboard listeners. The backend tests also interrupt Ridge, Lasso, DBSCAN and XGBoost with 1,200 rows each, once by cancellation and once by disconnect. Both paths clear the worker and the cached frames.
+
+**Resource measurements.** On the production build, 24 cycles of SVM → LeNet-5 → Transformer closed all 72 sessions and ignored 71 delayed frames. The JavaScript heap grew from 6.15 to 8.22 MiB. Buffer storage measured 1.00 MiB at both endpoints. A separate 144-cycle WebSocket run cancelled 432 sessions. The backend working set measured 1,087.02 MiB at cycle 12 and 1,087.20 MiB at cycle 144. These measurements describe this Windows machine with Chromium using SwiftShader.
 
 ### Core MVP acceptance
 

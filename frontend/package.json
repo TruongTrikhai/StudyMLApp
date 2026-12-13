@@ -1,14 +1,16 @@
 {
   "name": "studio-frontend",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "bench:core": "vite build && node tests/benchmark.mjs",
-    "test": "node --experimental-strip-types --test tests/protocol.test.ts tests/svm-field.test.ts tests/playback.test.ts tests/cart-tree.test.ts tests/pca-space.test.ts tests/ridge-lasso.test.ts tests/dbscan.test.ts",
+    "test": "node --experimental-strip-types --test tests/protocol.test.ts tests/svm-field.test.ts tests/playback.test.ts tests/cart-tree.test.ts tests/pca-space.test.ts tests/ridge-lasso.test.ts tests/dbscan.test.ts tests/xgboost.test.ts",
     "test:e2e": "node --experimental-strip-types --test tests/studio.e2e.mjs",
+    "test:demo": "node --experimental-strip-types --test --test-name-pattern=\"Guided demo\" tests/studio.e2e.mjs",
+    "test:release": "node --experimental-strip-types --test --test-name-pattern=\"Core catalog|Core accuracy|Release (catalog|accuracy|resources|walkthrough)\" tests/studio.e2e.mjs",
     "test:catalog": "node --experimental-strip-types --test --test-name-pattern=\"Core catalog\" tests/studio.e2e.mjs",
     "test:accuracy": "node --experimental-strip-types --test --test-name-pattern=\"Core accuracy\" tests/studio.e2e.mjs",
     "test:resources": "node --experimental-strip-types --test --test-name-pattern=\"Session resources\" tests/studio.e2e.mjs",
@@ -17,6 +19,7 @@
     "test:engine1": "node --experimental-strip-types --test --test-name-pattern=\"Engine 1\" tests/studio.e2e.mjs",
     "test:ridge-lasso": "node --experimental-strip-types --test --test-name-pattern=\"Ridge / Lasso\" tests/studio.e2e.mjs",
     "test:dbscan": "node --experimental-strip-types --test --test-name-pattern=DBSCAN tests/studio.e2e.mjs",
+    "test:xgboost": "node --experimental-strip-types --test --test-name-pattern=XGBoost tests/studio.e2e.mjs",
     "test:lenet": "node --experimental-strip-types --test --test-name-pattern=LeNet tests/studio.e2e.mjs"
   },
   "dependencies": {

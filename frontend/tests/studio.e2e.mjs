@@ -28,6 +28,127 @@ const activeLine = page => page.locator('.code-lines [aria-current="step"]')
 const finished = page => page.locator('.work-status').filter({ hasText: 'Complete' }).waitFor()
 const metric = (page, label) => page.locator('.metrics > div').filter({ has: page.getByText(label, { exact: true }) }).locator('dd').innerText()
 
+test('Release walkthrough rewinds a shorter XGBoost run, highlights its leaf and switches engines', async t => {
+  const page = await studio(t)
+  const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
+  const health = await page.request.get('http://127.0.0.1:5173/api/health')
+  assert.equal((await health.json()).version, version)
+  await page.getByRole('banner').getByText('v' + version, { exact: true }).waitFor()
+
+  const catalog = page.getByLabel('Algorithm catalog')
+  const run = async () => {
+    await button(page, 'Run model').click()
+    await finished(page)
+  }
+  await catalog.selectOption('xgboost')
+  await page.getByLabel('Speed').selectOption('4')
+  await run()
+  await page.getByText('Tree 6 of 6', { exact: true }).waitFor()
+  const rounds = page.getByRole('slider', { name: 'Boosting rounds' })
+  await rounds.fill('2')
+  await rounds.press('Tab')
+  await page.getByText('Tree 2 of 2', { exact: true }).waitFor()
+  assert.match(await page.locator('.run-feedback').innerText(), /Final step only/)
+  await run()
+  await page.getByLabel('Inspect point').selectOption({ label: 'P5 (x = 4, y = 7)' })
+  assert.equal(await metric(page, 'Prediction'), '6.92')
+  await button(page, 'Step back').click()
+  await page.getByText('Tree 1 of 2', { exact: true }).waitFor()
+  assert.equal(await metric(page, 'Prediction'), '6.2')
+  await page.getByRole('tab', { name: 'Math', exact: true }).click()
+  const members = page.locator('.boost-point:has(.boost-member)')
+  assert.equal(await members.count(), 0)
+  await button(page, 'Leaf correction').click()
+  assert.equal(await button(page, 'Inspect leaf x ≥ 4').getAttribute('aria-pressed'), 'true')
+  assert.deepEqual(await members.evaluateAll(points => points.map(p => p.ariaLabel.split(' · ')[0])),
+    ['Point 5', 'Point 6', 'Point 7', 'Point 8'])
+  assert.equal(await metric(page, 'Tree change'), '+1.2')
+
+  await catalog.selectOption('lenet-5')
+  await run()
+  await page.getByText(/All 13 shapes match, including the input/).waitFor()
+  assert.equal(await page.locator('.boost-scene').count(), 0)
+  await catalog.selectOption('vanilla-transformer')
+  await run()
+  await page.getByText(/Token IDs, masks and outputs match the CPU reference/).waitFor()
+  assert.equal(await page.getByRole('figure', { name: 'Feature maps' }).count(), 0)
+})
+
+test('Guided demo follows the README through all three engines in one tab', async t => {
+  const page = await studio(t)
+  const catalog = page.getByLabel('Algorithm catalog')
+  const mode = page.getByLabel('Mode / dataset')
+  const speed = page.getByRole('combobox', { name: 'Speed', exact: true })
+  const math = page.getByRole('tab', { name: 'Math', exact: true })
+  const status = page.locator('.work-status')
+  const run = async step => {
+    await button(page, 'Run model').click()
+    await finished(page)
+    assert.equal(await status.innerText(), 'Complete · Step ' + step)
+  }
+  const services = page.getByRole('region', { name: 'Services' })
+  await services.getByText('Running', { exact: true }).waitFor()
+  await services.getByText('Connected', { exact: true }).waitFor()
+
+  await catalog.selectOption('linear-regression')
+  await mode.selectOption({ label: 'Linear Regression · 7 points on y = 2x + 1' })
+  await speed.selectOption({ label: '4×' })
+  await run(40)
+  assert.equal(await metric(page, 'Slope w'), '2.00000')
+  assert.equal(await metric(page, 'Intercept b'), '1.00000')
+  await math.click()
+  await button(page, 'Slope w').click()
+  assert.equal(await button(page, 'Slope w').getAttribute('aria-pressed'), 'true')
+
+  await mode.selectOption({ label: 'Linear Regression · 1,200 points' })
+  await speed.selectOption({ label: '4×' })
+  const rate = page.getByRole('slider', { name: 'Learning rate' })
+  const steps = page.getByRole('slider', { name: 'Training steps' })
+  await rate.press('Home')
+  await steps.press('End')
+  await finished(page)
+  await run(120)
+  assert.match(await page.locator('#timeline-lock').innerText(), /Steps 0–56 are locked/)
+  await button(page, 'Step back').click()
+  await page.getByText('Step 119 / 120', { exact: true }).waitFor()
+  await button(page, 'Restart from step 0').click()
+  await status.filter({ hasText: 'Paused · Step 0' }).waitFor()
+  assert.equal(await page.locator('#timeline-lock').count(), 0)
+  assert.equal(await metric(page, 'Slope w'), '0.00000')
+  assert.equal(await rate.inputValue(), '0.01')
+  assert.equal(await steps.inputValue(), '120')
+  await button(page, 'Step forward').click()
+  await status.filter({ hasText: 'Paused · Step 1' }).waitFor()
+
+  await catalog.selectOption('lenet-5')
+  await mode.selectOption({ label: 'Digit sequence · 7 → 0' })
+  await run(1)
+  const lesson = page.getByRole('region', { name: 'Selected layer lesson' })
+  await button(lesson, 'pool2').click()
+  await page.getByRole('combobox', { name: 'Channel', exact: true }).selectOption('1')
+  const checkCell = async (digit, expected) => {
+    await lesson.getByText('Digit ' + digit + ' · Channel 1, row 2, column 2').waitFor()
+    const value = Number(await lesson.locator('output').innerText())
+    assert.ok(Math.abs(value - expected) < 1e-4, 'Digit ' + digit + ' at pool2 returned ' + value)
+  }
+  await checkCell(0, 0.10582)
+  await button(page, 'Step back').click()
+  await checkCell(7, 0.82709)
+
+  await catalog.selectOption('vanilla-transformer')
+  await mode.selectOption({ label: 'Replay decoder prefixes · red fox runs' })
+  await run(3)
+  await page.getByRole('combobox', { name: 'Mask', exact: true }).selectOption({ label: 'Decoder self-attention' })
+  await page.getByRole('combobox', { name: 'Head', exact: true }).selectOption('1')
+  await page.getByRole('combobox', { name: 'Query token', exact: true }).selectOption({ label: '1 · runs' })
+  await math.click()
+  const formula = page.getByRole('region', { name: 'Attention formula' })
+  await formula.getByRole('combobox').selectOption({ label: '4. Softmax' })
+  await button(page, 'Step back').click()
+  await page.getByText('Step 2 / 3', { exact: true }).waitFor()
+  assert.equal(await formula.locator('output').innerText(), '[0.5772, 0.4228, 0.0000]')
+})
+
 test('Session resources after switching between active SVM, LeNet and Transformer runs', async t => {
   await checkSessionResources(t, await studio(t))
 })
@@ -39,15 +160,14 @@ function checkReference(t, label, expected, actual, tolerance = 0) {
   assert.ok(Number.isFinite(error) && error <= tolerance, measurement)
 }
 
-test('Core catalog opens every preset with its input limits, controls and three lessons', async t => {
-  const page = await studio(t)
+function releaseCatalog() {
   const live = 'Model sliders update after a brief pause while dragging.'
   const release = 'Release a model slider to apply its value.'
   const fixed = 'Model parameters are set by this preset.'
   const digit = 'One 28 × 28 grayscale image, pixel values 0–255.'
   const tokens = 'Encoder and decoder inputs each accept 1–32 tokens.'
   const regression = ['Learning rate', 'Training steps']
-  const entries = [
+  const core = [
     { id: 'linear-regression', hint: live, presets: [
       ['Linear Regression · 7 points on y = 2x + 1', '7 / 5,000 points', /residual/i, regression],
       ['Logistic Regression · binary classification', '10 / 5,000 points', /threshold/i, [...regression, 'Classification threshold']],
@@ -84,6 +204,28 @@ test('Core catalog opens every preset with its input limits, controls and three 
       ['Replay decoder prefixes · red fox runs', tokens, /next token/i],
     ] },
   ]
+  const density = ['Epsilon (ε)', 'Min samples']
+  const boosting = ['Boosting rounds', 'Learning rate (η)']
+  const extensions = [
+    { id: 'ridge-lasso', hint: live, presets: [
+      ['Ridge · L2 penalty', '4 / 5,000 points', /least-squares fit/i, ['Penalty α']],
+      ['Lasso · L1 penalty', '4 / 5,000 points', /diamond/i, ['Penalty α']],
+      ['Ridge · Correlated features', '4 / 5,000 points', /second weight/i, ['Penalty α']],
+      ['Lasso · Correlated features', '4 / 5,000 points', /correlated features/i, ['Penalty α']],
+    ] },
+    { id: 'dbscan', hint: live, presets: [
+      ['Two groups and an outlier', '12 / 5,000 points', /inspect P12/i, density],
+      ['A chain of neighbors', '8 / 5,000 points', /noise to border/i, density],
+    ] },
+    { id: 'xgboost', hint: release, presets: [
+      ['Eight points on a staircase', '8 / 5,000 points', /first tree/i, boosting],
+      ['A peak between two valleys', '10 / 5,000 points', /overall error/i, boosting],
+    ] },
+  ]
+  return { core, extensions }
+}
+
+async function checkCatalog(page, entries) {
   const catalog = page.getByLabel('Algorithm catalog')
   const mode = page.getByLabel('Mode / dataset')
   const form = page.locator('.controls')
@@ -118,6 +260,101 @@ test('Core catalog opens every preset with its input limits, controls and three 
       }
     }
   }
+}
+
+test('Core catalog opens every preset with its input limits, controls and three lessons', async t => {
+  await checkCatalog(await studio(t), releaseCatalog().core)
+})
+
+test('Release catalog checks all three lessons and controls on the eight additional presets', async t => {
+  await checkCatalog(await studio(t), releaseCatalog().extensions)
+})
+
+test('Release accuracy compares fitted weights, cluster membership and boosting predictions', async t => {
+  const page = await studio(t)
+  const catalog = page.getByLabel('Algorithm catalog')
+  const mode = page.getByLabel('Mode / dataset')
+  let last
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) last = decodeFrame(Uint8Array.from(payload).buffer)
+  }))
+  // Ridge and Lasso at alpha = 1, DBSCAN at epsilon = 1 and min_samples = 4,
+  // and XGBoost after six trees at eta = 0.5. Rows stay in fixture order.
+  const references = {
+    'ridge-lasso': [[1.6, 0.2], [1, 0], [6 / 13, -18 / 13], [0, -0.5]],
+    dbscan: [[0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, -1], [0, 0, 0, 0, 0, -1, -1, -1]],
+    xgboost: [
+      [1.6279753, 1.6279753, 3.0877967, 3.0877967, 6.927797, 6.927797, 8.362976, 8.362976],
+      [2.5860138, 2.5860138, 2.5860138, 6.0072784, 6.0072784, 6.0072784, 6.0072784, 4.012609, 2.4848313, 2.4848313],
+    ],
+  }
+  for (const { id, presets } of releaseCatalog().extensions) {
+    await catalog.selectOption(id)
+    for (const [index, [name]] of presets.entries()) {
+      await mode.selectOption({ label: name })
+      await page.locator('.work-status').getByText('Ready', { exact: true }).waitFor()
+      if (id !== 'ridge-lasso') await page.locator('.playback select').selectOption('4')
+      last = undefined
+      await button(page, 'Run model').click()
+      await finished(page)
+      const expected = references[id][index]
+      const actual = last.tensors.find(tensor => tensor.tensorId === 1).values
+      assert.equal(actual.length, expected.length, name)
+      const maxError = Math.max(...expected.map((value, i) => Math.abs(actual[i] - value)))
+      checkReference(t, name + ' · maximum absolute error', 0, maxError, id === 'dbscan' ? 0 : 2e-6)
+      await page.getByRole('tab', { name: 'Pseudocode' }).click()
+      assert.equal(await activeLine(page).count(), 1, name)
+      if (id === 'ridge-lasso') {
+        const weights = await page.locator('.weight-bar:last-child span').allTextContents()
+        assert.deepEqual(weights.map(Number), expected.map(v => Number(v.toFixed(5))))
+      } else if (id === 'dbscan') {
+        assert.equal(await metric(page, 'Noise'), String(expected.filter(v => v === -1).length))
+        assert.match(await activeLine(page).innerText(), /Return labels/)
+      } else {
+        assert.equal(last.stepId, 6)
+        assert.equal(Number(await metric(page, 'Prediction')), Number(expected[0].toFixed(3)))
+      }
+    }
+  }
+})
+
+test('Release resources closes every preset and discards late frames across the entire catalog', async t => {
+  const page = await studio(t)
+  await page.evaluate(observeResources)
+  const cdp = await page.context().newCDPSession(page)
+  const catalog = page.getByLabel('Algorithm catalog')
+  const { core, extensions } = releaseCatalog()
+  const entries = [...core, ...extensions]
+  const ids = await catalog.locator('option').evaluateAll(options => options.map(o => o.value).filter(Boolean))
+  assert.deepEqual(ids.sort(), entries.map(entry => entry.id).sort())
+  let sessions = 0
+  for (const { id, presets } of entries) {
+    await catalog.selectOption(id)
+    for (const [name] of presets) {
+      await page.getByLabel('Mode / dataset').selectOption({ label: name })
+      await page.locator('.controls').getByText(name, { exact: true }).waitFor()
+      const status = page.locator('.work-status')
+      await status.getByText('Ready', { exact: true }).waitFor()
+      // Leave streaming models as soon as their first frame is on screen.
+      await button(page, 'Run model').click()
+      await status.filter({ hasText: /· Step [0-9]+|Error/ }).waitFor()
+      assert.match(await status.innerText(), /· Step [0-9]+/, name)
+      assert.equal(await page.locator('.plugin-page [role=alert]').count(), 0, name)
+      sessions++
+    }
+  }
+  await catalog.selectOption('')
+  await page.waitForFunction(() => {
+    const { sockets, textures, contexts } = window.sessionAudit.counts()
+    return !sockets && !textures && !contexts
+  })
+  const after = await page.evaluate(() => window.sessionAudit.counts())
+  assert.equal(after.cancelled, sessions)
+  assert.equal(after.lateFrames, sessions - 1)
+  assert.equal(after.keyListeners, 0)
+  await cdp.send('HeapProfiler.collectGarbage')
+  assert.deepEqual(await page.evaluate(() => window.sessionAudit.retained()), { frames: 0, contexts: 0 })
+  t.diagnostic(`${entries.length} plugins, ${sessions} sessions closed, ${after.lateFrames} delayed frames, ${after.textures} live textures`)
 })
 
 test('Core catalog applies live model sliders while held and SVM sliders on release', async t => {
@@ -1878,6 +2115,191 @@ test('PCA scrubs the cloud to its computed plane and plays, pauses and resets lo
   await button(page, 'Run model').click()
   await page.waitForFunction(() => document.querySelector('.pca-slider input')?.value === '0')
   assert.equal(await picker.inputValue(), '0')
+})
+
+test('XGBoost plays back the mean, the first split and the remaining errors for a selected point', async t => {
+  const page = await studio(t)
+  await page.getByLabel('Algorithm catalog').selectOption('xgboost')
+  const timeline = page.getByRole('slider', { name: 'Tree iteration' })
+  const plot = page.getByRole('group', { name: 'Predictions and targets' })
+  const tree = page.locator('.boost-rule')
+  const values = page.locator('.boost-inspect dd')
+  await page.getByRole('tab', { name: 'Math' }).click()
+  const errors = button(page, 'Remaining residual')
+  assert.ok(await errors.isDisabled())
+  await page.locator('.playback select').selectOption('4')
+  await button(page, 'Run model').click()
+  await finished(page)
+  assert.equal(await timeline.getAttribute('max'), '6')
+  assert.equal(await plot.locator('.boost-errors line').count(), 8)
+  assert.equal(await page.locator('.katex-error').count(), 0)
+  const finalPath = await plot.locator('.boost-fit').getAttribute('d')
+  await timeline.press('Home')
+  assert.equal(await tree.count(), 0)
+  assert.equal(await metric(page, 'Prediction'), '5')
+  assert.equal(await metric(page, 'Residual'), '-4')
+  const baselinePath = await plot.locator('.boost-fit').getAttribute('d')
+  await timeline.press('ArrowRight')
+  assert.equal(await plot.locator('.boost-previous').getAttribute('d'), baselinePath)
+  assert.deepEqual(await values.allTextContents(), ['5', '-1.2', '3.8', '-2.8'])
+  await button(plot, 'Point 5 · x = 4 · y = 7').press('Enter')
+  assert.equal(await tree.locator('[data-active=true] b').innerText(), '+1.2')
+  assert.deepEqual(await values.allTextContents(), ['5', '+1.2', '6.2', '+0.8'])
+  await errors.click()
+  assert.equal(await plot.locator('.boost-errors').getAttribute('stroke-width'), '3')
+  await page.getByRole('tab', { name: 'Pseudocode' }).click()
+  assert.match(await activeLine(page).innerText(), /scaled leaf value/)
+  await button(page, 'Step back').click()
+  assert.match(await activeLine(page).innerText(), /target mean/)
+  assert.equal(await metric(page, 'Residual'), '+2')
+  await timeline.press('End')
+  assert.equal(await plot.locator('.boost-fit').getAttribute('d'), finalPath)
+  await page.setViewportSize({ width: 390, height: 844 })
+  assert.ok(await page.locator('.plugin-page').evaluate(el => el.scrollWidth <= el.clientWidth))
+})
+
+test('XGBoost applies one change on release, previews the last tree and resets on a new dataset', async t => {
+  const page = await studio(t)
+  const changes = []
+  page.on('websocket', ws => ws.on('framesent', ({ payload }) => {
+    const command = JSON.parse(payload)
+    if (command.type === 'UPDATE_PARAMS') changes.push(command.params)
+  }))
+  await page.getByLabel('Algorithm catalog').selectOption('xgboost')
+  await page.locator('.playback select').selectOption('4')
+  await button(page, 'Run model').click()
+  await finished(page)
+  const rounds = page.getByRole('slider', { name: 'Boosting rounds' })
+  const timeline = page.getByRole('slider', { name: 'Tree iteration' })
+  for (const n of [5, 3, 1]) await setRange(rounds, n)
+  assert.equal(await page.locator('.work-status').innerText(), 'Awaiting release')
+  assert.ok(await button(page, 'Run model').isDisabled())
+  assert.equal(await page.locator('.boost-scene h3').innerText(), 'Tree 6 of 6')
+  assert.equal(changes.length, 0)
+  await rounds.dispatchEvent('pointerup')
+  await finished(page)
+  assert.deepEqual(changes, [{ rounds: 1, learning_rate: 0.5 }])
+  assert.match(await page.locator('.run-feedback').innerText(), /Final step only/)
+  assert.equal(await metric(page, 'Prediction'), '3.8')
+  await button(page, 'Set Learning rate (η) to 1').click()
+  await finished(page)
+  assert.equal(await metric(page, 'Prediction'), '2.6')
+  await button(page, 'Run model').click()
+  await finished(page)
+  assert.equal(await timeline.getAttribute('min'), '0')
+  assert.equal(await timeline.getAttribute('max'), '1')
+  assert.equal(await metric(page, 'Prediction'), '2.6')
+  await page.getByLabel('Mode / dataset').selectOption({ label: 'A peak between two valleys' })
+  assert.equal(await page.locator('.boost-fit').count(), 0)
+  assert.equal(await rounds.inputValue(), '6')
+  await page.locator('.playback select').selectOption('4')
+  await button(page, 'Run model').click()
+  await finished(page)
+  await timeline.press('Home')
+  assert.equal(await metric(page, 'Prediction'), '4')
+  assert.equal(await page.locator('.boost-point').count(), 10)
+})
+
+test('XGBoost acceptance: the selected leaf, arithmetic and WebSocket predictions agree through round two', async t => {
+  const page = await studio(t)
+  const frames = []
+  page.on('websocket', ws => ws.on('framereceived', ({ payload }) => {
+    if (Buffer.isBuffer(payload)) frames.push(decodeFrame(Uint8Array.from(payload).buffer))
+  }))
+  await page.getByLabel('Algorithm catalog').selectOption('xgboost')
+  await page.locator('.playback select').selectOption('4')
+  await page.getByRole('tab', { name: 'Math' }).click()
+  await button(page, 'Run model').click()
+  await finished(page)
+  assert.deepEqual(frames.map(frame => frame.stepId), [0, 1, 2, 3, 4, 5, 6])
+  // Four samples per leaf. The right residual sum drops from 12 to 7.2.
+  const predicted = frames[2].tensors.find(tensor => tensor.tensorId === 1).values
+  const expected = [3.08, 3.08, 3.08, 3.08, 6.92, 6.92, 6.92, 6.92]
+  const maxError = Math.max(...expected.map((value, i) => Math.abs(predicted[i] - value)))
+  checkReference(t, 'XGBoost · max prediction error at tree 2', 0, maxError, 2e-6)
+
+  const timeline = page.getByRole('slider', { name: 'Tree iteration' })
+  const example = page.locator('.boost-example')
+  const correction = button(page, 'Leaf correction')
+  await setRange(timeline, 1)
+  await button(page, 'Inspect leaf x ≥ 4').click()
+  assert.equal(await page.getByLabel('Inspect point').inputValue(), '4')
+  assert.match(await example.innerText(), /P5 · Tree 1 · x ≥ 4.*0.5 × 12 \/ \(4 \+ 1\) ≈ \+1.2/s)
+  assert.equal(await correction.getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('.boost-member').count(), 4)
+  assert.equal(await page.locator('.boost-region').getAttribute('x'), await page.locator('.boost-cut').getAttribute('x1'))
+  await timeline.press('ArrowRight')
+  assert.deepEqual(await example.locator('b').allTextContents(), [
+    '0.5 × 7.2 / (4 + 1) ≈ +0.72', '6.2 + 0.72 ≈ 6.92', '7 − 6.92 ≈ +0.08',
+  ])
+  await button(page, 'Inspect leaf x < 4').press('Enter')
+  assert.match(await example.innerText(), /P1 · Tree 2 · x < 4.*3.8 − 0.72 ≈ 3.08/s)
+  await correction.click()
+  assert.equal(await page.locator('.boost-member').count(), 0)
+  await correction.click()
+  await timeline.press('Home')
+  assert.equal(await page.locator('.boost-region, .boost-rule, .boost-member').count(), 0)
+  assert.match(await example.innerText(), /Starting mean/)
+  assert.equal(await page.locator('.katex-error').count(), 0)
+})
+
+test('XGBoost shows why one error can grow as overall training RMSE falls', async t => {
+  const page = await studio(t)
+  await page.getByLabel('Algorithm catalog').selectOption('xgboost')
+  await page.getByLabel('Mode / dataset').selectOption({ label: 'A peak between two valleys' })
+  await page.getByLabel('Inspect point').selectOption('1')
+  await page.locator('.playback select').selectOption('4')
+  await button(page, 'Run model').click()
+  await finished(page)
+  const timeline = page.getByRole('slider', { name: 'Tree iteration' })
+  const example = page.locator('.boost-example')
+  const rmse = page.locator('.boost-scene header b')
+  await setRange(timeline, 1)
+  const first = Number(await rmse.innerText())
+  assert.match(await example.innerText(), /P2 · x = 1.*Absolute error · 3 → 2/s)
+  await timeline.press('ArrowRight')
+  assert.ok(Number(await rmse.innerText()) < first)
+  assert.match(await example.innerText(), /x < 8.*Absolute error · 2 → 2.361/s)
+  await page.getByRole('tab', { name: 'Pseudocode' }).click()
+  assert.match(await activeLine(page).innerText(), /Step 2/)
+  assert.match(await example.innerText(), /Apply \+0.361/)
+  await page.getByRole('tab', { name: 'Math' }).click()
+  const rate = page.getByRole('slider', { name: 'Learning rate (η)' })
+  await setRange(rate, 0.3)
+  assert.match(await example.innerText(), /0.5 ×/)
+  await rate.dispatchEvent('pointerup')
+  await finished(page)
+  assert.match(await example.innerText(), /P2 · Tree 6.*0.3 ×/s)
+  await page.setViewportSize({ width: 320, height: 780 })
+  assert.ok(await page.locator('.plugin-page').evaluate(el => el.scrollWidth <= el.clientWidth))
+})
+
+test('XGBoost drops delayed tree updates after a switch to LeNet and back', async t => {
+  const page = await studio(t)
+  await installFrameDelay(page)
+  const catalog = page.getByLabel('Algorithm catalog')
+  await catalog.selectOption('xgboost')
+  await page.locator('.playback select').selectOption('4')
+  await button(page, 'Run model').click()
+  await finished(page)
+  await page.evaluate(() => { window.holdFrames = true })
+  await button(page, 'Set Learning rate (η) to 1').click()
+  await page.waitForFunction(() => window.held.length === 1)
+  await catalog.selectOption('lenet-5')
+  await page.evaluate(() => { window.holdFrames = false })
+  await button(page, 'Run model').click()
+  await finished(page)
+  await catalog.selectOption('xgboost')
+  await page.getByLabel('Mode / dataset').selectOption({ label: 'A peak between two valleys' })
+  await page.locator('.playback select').selectOption('4')
+  await button(page, 'Run model').click()
+  await finished(page)
+  await page.getByRole('slider', { name: 'Tree iteration' }).press('Home')
+  await page.evaluate(() => window.held[0]())
+  assert.equal(await page.locator('.boost-point').count(), 10)
+  assert.equal(await metric(page, 'Prediction'), '4')
+  assert.match(await page.locator('.boost-example').innerText(), /Initial prediction · 4/)
+  assert.equal(await page.locator('.plugin-page [role=alert]').count(), 0)
 })
 
 test('DBSCAN acceptance: a closed neighborhood, the isolated point and the merge at epsilon 2', async t => {
