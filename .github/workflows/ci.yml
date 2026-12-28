@@ -1,0 +1,95 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PINNED_UV: "0.13.12"
+  # uv.lock pins a multi-gigabyte CUDA build for Linux. The runners have no GPU, so CI uses the CPU build
+  # of the same PyTorch version. Every other backend package comes from the lock file.
+  TORCH_CPU: torch==2.11.0+cpu
+
+jobs:
+  backend:
+    name: Backend tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install dependencies
+        run: &install_backend |
+          pip install "uv==$PINNED_UV"
+          uv venv
+          uv export --locked --no-hashes --no-emit-project --prune torch --prune nvidia-nccl-cu12 -o "$RUNNER_TEMP/requirements.txt"
+          uv pip install -r "$RUNNER_TEMP/requirements.txt"
+          uv pip install "$TORCH_CPU" --index-url https://download.pytorch.org/whl/cpu
+      - name: Test
+        run: .venv/bin/python -m unittest discover -s tests
+
+  frontend:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: node --run setup -- frontend
+      - name: Unit tests
+        working-directory: frontend
+        run: node --run test
+      - name: Type check and build
+        working-directory: frontend
+        run: node --run build
+
+  browser:
+    name: Browser tests (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install frontend dependencies
+        run: node --run setup -- frontend
+      - name: Install backend dependencies
+        working-directory: backend
+        run: *install_backend
+      - name: Install Chromium
+        working-directory: frontend
+        run: node node_modules/playwright/cli.js install --with-deps --only-shell chromium
+      - name: Start Studio
+        run: |
+          (cd backend && exec .venv/bin/python -m uvicorn app.main:app --host 127.0.0.1 --port 8000) > "$RUNNER_TEMP/backend.log" 2>&1 &
+          (cd frontend && exec node node_modules/vite/bin/vite.js) > "$RUNNER_TEMP/frontend.log" 2>&1 &
+          timeout 90 bash -c 'until curl -sf http://127.0.0.1:5173/api/health; do sleep 1; done'
+      - name: Browser tests
+        working-directory: frontend
+        run: node --run test:e2e
+      - name: Show service logs
+        if: failure()
+        run: tail -n 60 "$RUNNER_TEMP/backend.log" "$RUNNER_TEMP/frontend.log"

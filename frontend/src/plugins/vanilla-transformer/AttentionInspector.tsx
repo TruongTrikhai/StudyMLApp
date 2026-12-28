@@ -19,7 +19,7 @@ function CausalCheck({ data, head }: { data: HeadAttention; head: number }) {
 export default function AttentionInspector() {
   const { data, mask, queries, keys, family, head, setHead, query, setPosition, row } = useAttention()
   if (!data || !mask) return null
-  return <section aria-label="Attention by head">
+  return <section className="attention-heads" aria-label="Attention by head">
     <h4>Attention by head</h4>
     <div className="attention-controls">
       <label>Head <select value={head} onChange={event => setHead(Number(event.target.value))}>

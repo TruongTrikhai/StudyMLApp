@@ -12,6 +12,7 @@
 .transformer-table th:first-child { text-align: left; }
 .transformer-table .open { background: #e8f3eb; color: #173e39; }
 .transformer-table .blocked { background: #f1eeeb; color: #614d42; }
+.attention-formula, .attention-heads { margin-top: 12px; padding: 12px; }
 .attention-controls { display: flex; flex-wrap: wrap; gap: 6px 16px; }
 .transformer-table caption { text-align: left; font-weight: 600; }
 .transformer-table tfoot { font-weight: 600; }

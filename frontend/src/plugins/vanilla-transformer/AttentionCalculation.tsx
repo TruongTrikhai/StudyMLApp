@@ -25,7 +25,7 @@ function SelectionCaption() {
 export function FormulaLesson({ children }: { children: ReactNode }) {
   const { stage, setStage, row } = useAttention()
   const result = row && { dot: row.dots, scale: row.scaled, mask: row.masked, softmax: row.computed, value: row.output }[stage]
-  return <section aria-label="Attention formula">
+  return <section className="attention-formula" aria-label="Attention formula">
     <label>Formula step <select value={stage} onChange={e => setStage(e.target.value as Stage)}>
       {orderedStages.map((s, index) => <option key={s} value={s}>{index + 1}. {stages[s]}</option>)}
     </select></label>
