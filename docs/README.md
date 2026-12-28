@@ -47,10 +47,10 @@ Bật app, mở một thuật toán, đọc phần tương ứng trong bài [6](
 ## Năm ý quan trọng nhất
 
 1. **Generator và `yield`** biến một thuật toán thành chuỗi bước có thể dừng lại giữa chừng.
-2. **Số phiên và số revision** đảm bảo kết quả cũ không bao giờ hiện lên màn hình mới.
+2. **Số phiên và số revision** giúp app nhận ra và bỏ đi kết quả của lần chạy cũ.
 3. **ACK từng bước** giữ cho Python không chạy nhanh hơn mắt người xem.
 4. **Bộ nhớ đệm hai tầng** cho phép tua lại mà không giữ mọi thứ trong trình duyệt.
-5. **Đối chiếu với nguồn độc lập** là cách duy nhất để biết hình vẽ không nói dối.
+5. **Đối chiếu với nguồn độc lập** giúp phát hiện một hình vẽ trông đẹp nhưng sai số.
 
 ## Tài liệu tham khảo bằng tiếng Anh
 
